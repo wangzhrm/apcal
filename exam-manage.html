@@ -9,6 +9,7 @@
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
 <script src="https://static.cloudbase.net/cloudbase-js-sdk/3.11.2/cloudbase.full.js"></script>
+<script src="admin-gate.js"></script>
 <script src="exam-lib.js"></script>
 </head>
 <body>
@@ -18,6 +19,7 @@
     <a href="pdf-import.html">题库导入</a>
     <a href="exam-manage.html" class="active">学生与组卷</a>
     <a href="exam-review.html">阅卷与分析</a>
+    <a href="javascript:void(0)" onclick="adminGate.logout()">退出登录</a>
   </nav>
   <span class="status" id="status">连接中…</span>
 </header>
@@ -302,7 +304,7 @@ async function init() {
     document.body.insertAdjacentHTML('afterbegin', `<div class="panel" style="color:var(--red)">初始化失败：${esc(e.message)}</div>`);
   }
 }
-window.addEventListener('DOMContentLoaded', init);
+window.addEventListener('DOMContentLoaded', () => adminReady.then(init));
 </script>
 </body>
 </html>
