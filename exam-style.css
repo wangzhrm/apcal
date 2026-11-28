@@ -1,0 +1,108 @@
+/* AP Calculus 考试系统公共样式（浅色主题） */
+:root {
+  --ink: #1b2432;
+  --muted: #667085;
+  --line: #dfe4ec;
+  --blue: #2563eb;
+  --blue-soft: #eaf2ff;
+  --green: #14804a;
+  --green-soft: #e8f7ef;
+  --red: #c53030;
+  --red-soft: #fdecec;
+  --amber: #b45309;
+  --amber-soft: #fff6e5;
+  --surface: #fff;
+  --bg: #f5f7fb;
+}
+* { box-sizing: border-box; }
+body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; color: var(--ink); background: var(--bg); line-height: 1.55; font-size: 14px; }
+a { color: var(--blue); text-decoration: none; }
+header { background: #fff; border-bottom: 1px solid var(--line); padding: 10px 20px; display: flex; align-items: center; gap: 18px; flex-wrap: wrap; position: sticky; top: 0; z-index: 20; }
+header h1 { font-size: 16px; margin: 0; font-weight: 700; white-space: nowrap; }
+header nav { display: flex; gap: 14px; flex-wrap: wrap; }
+header nav a { font-size: 13px; color: #445; padding: 4px 8px; border-radius: 5px; }
+header nav a:hover, header nav a.active { background: var(--blue-soft); color: var(--blue); }
+header .status { margin-left: auto; font-size: 12px; color: var(--muted); }
+main { max-width: 1400px; margin: 0 auto; padding: 18px 20px 60px; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; margin-bottom: 14px; box-shadow: 0 1px 2px #00000008; }
+.row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.row + .row { margin-top: 10px; }
+.col { display: grid; gap: 10px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+@media (max-width: 960px) { .grid2, .grid3 { grid-template-columns: 1fr; } }
+button, input, select, textarea { font: inherit; }
+button { border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--blue); color: var(--blue); }
+button:disabled { opacity: .55; cursor: not-allowed; }
+button.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+button.primary:hover:not(:disabled) { background: #1d4ed8; color: #fff; }
+button.ghost { background: #f8fafc; }
+button.danger { color: var(--red); border-color: #f3c2c2; }
+button.small { padding: 3px 8px; font-size: 12px; }
+input[type=text], input[type=password], input[type=number], select, textarea { border: 1px solid #cdd5e0; border-radius: 6px; padding: 6px 9px; background: #fff; color: var(--ink); }
+input:focus, select:focus, textarea:focus { outline: 2px solid #bfdbfe; border-color: var(--blue); }
+textarea { width: 100%; min-height: 90px; resize: vertical; }
+label.chk { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+.tabs { display: flex; gap: 6px; margin-bottom: 14px; border-bottom: 1px solid var(--line); }
+.tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; padding: 8px 14px; color: var(--muted); }
+.tabs button.active { color: var(--blue); border-bottom-color: var(--blue); font-weight: 600; }
+.hidden { display: none !important; }
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+.badge { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 10px; background: #eef2f7; color: #526; }
+.badge.mc { background: var(--blue-soft); color: var(--blue); }
+.badge.frq { background: var(--amber-soft); color: var(--amber); }
+.badge.ok { background: var(--green-soft); color: var(--green); }
+.badge.bad { background: var(--red-soft); color: var(--red); }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 7px 9px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { background: #f8fafc; font-weight: 600; color: #475; font-size: 12px; }
+tr:hover td { background: #fafcff; }
+.list { max-height: 460px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; }
+.qcard { border: 1px solid var(--line); border-radius: 7px; padding: 10px 12px; margin-bottom: 8px; background: #fff; }
+.qcard.sel { border-color: var(--blue); background: #f8fbff; }
+.qhead { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
+.qhead .num { font-weight: 700; }
+.qhead .stats { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+.stat { font-size: 11px; padding: 1px 6px; border-radius: 10px; background: #f1f5f9; color: #556; }
+.stat.bad { background: var(--red-soft); color: var(--red); }
+.rendered { background: #fafbff; border: 1px solid #e8ecf4; border-radius: 6px; padding: 8px 10px; margin: 6px 0; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
+.choice { padding: 3px 0; }
+.choice.correct { color: var(--green); font-weight: 600; }
+.choice.wrong { color: var(--red); }
+.figs { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0; }
+.figs img { max-width: 260px; max-height: 180px; border: 1px solid var(--line); border-radius: 4px; }
+.md-table { border-collapse: collapse; margin: 8px 0; }
+.md-table th, .md-table td { border: 1px solid #ccd4e0; padding: 4px 9px; }
+.md-table th { background: #eef3fa; }
+.katex { font-size: 1.03em; }
+.urlbox { display: flex; gap: 8px; align-items: center; background: #f8fafc; border: 1px dashed #b9c5d6; border-radius: 6px; padding: 8px 10px; margin-top: 8px; word-break: break-all; }
+.urlbox code { font-size: 12px; flex: 1; }
+/* 学生考试界面 */
+.exam-top { background: #e9f0fa; border-bottom: 1px solid #b9cbe3; padding: 10px 18px; display: flex; align-items: center; gap: 12px; position: sticky; top: 0; z-index: 20; }
+.exam-top .sec { font-weight: 700; }
+.exam-top .timer { margin: 0 auto; font-variant-numeric: tabular-nums; font-weight: 600; font-size: 17px; }
+.exam-top .timer.low { color: var(--red); }
+.exam-top button { font-size: 12px; padding: 3px 9px; }
+.exam-wrap { max-width: 860px; margin: 0 auto; padding: 16px 18px 90px; }
+.qpage { background: #fff; border: 1px solid #d8e0ec; border-radius: 6px; padding: 18px 20px; min-height: 340px; }
+.qnumrow { display: flex; align-items: center; gap: 8px; border-bottom: 1px dashed #99a8bd; padding-bottom: 8px; margin-bottom: 12px; }
+.qnumrow .n { background: #33415a; color: #fff; border-radius: 3px; padding: 1px 8px; font-weight: 700; }
+.qnumrow .tag { margin-left: auto; font-size: 11px; background: #33415a; color: #fff; padding: 1px 6px; border-radius: 3px; }
+.opt { display: block; border: 1px solid #9aa8b9; border-radius: 5px; padding: 8px 10px; margin: 8px 0; cursor: pointer; background: #fff; }
+.opt:hover { background: #f5f9ff; }
+.opt.sel { border-color: var(--blue); background: #eef5ff; }
+.opt .ltr { display: inline-block; border: 1px solid #8494a8; border-radius: 50%; width: 20px; height: 20px; text-align: center; line-height: 18px; margin-right: 8px; font-size: 12px; }
+.exam-foot { position: fixed; bottom: 0; left: 0; right: 0; background: #e9f0fa; border-top: 1px solid #b9cbe3; padding: 8px 16px; display: flex; justify-content: center; align-items: center; gap: 14px; z-index: 20; }
+.intro { max-width: 620px; margin: 60px auto; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 26px 30px; box-shadow: 0 6px 20px #1b243212; }
+.intro h2 { text-align: center; margin: 0 0 20px; font-size: 20px; }
+.intro .item { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin-bottom: 10px; background: #fcfdff; }
+.intro .item b { display: block; margin-bottom: 3px; }
+.scorebar { display: flex; align-items: baseline; gap: 10px; background: #f0f7ff; border: 1px solid #c7dcff; border-radius: 8px; padding: 10px 14px; margin-bottom: 14px; }
+.scorebar .big { font-size: 26px; font-weight: 700; color: var(--blue); }
+.modal { position: fixed; inset: 0; background: #0008; display: flex; align-items: center; justify-content: center; z-index: 50; padding: 20px; }
+.modal.hidden { display: none; }
+.modal .box { background: #fff; border-radius: 10px; padding: 18px 20px; max-width: 560px; width: 100%; max-height: 85vh; overflow: auto; }
+.loginbox { max-width: 420px; margin: 80px auto; }
+.toast { position: fixed; right: 18px; bottom: 18px; background: #1b2432; color: #fff; border-radius: 6px; padding: 9px 14px; z-index: 80; font-size: 13px; }
