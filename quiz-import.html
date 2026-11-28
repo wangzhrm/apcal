@@ -81,6 +81,8 @@
   .toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);background:var(--ink);color:#fff;padding:11px 18px;border-radius:9px;opacity:0;pointer-events:none;transition:.2s;z-index:999;max-width:82vw}
   .toast.show{opacity:1;transform:translate(-50%,0)}.toast.error{background:var(--red)}
   .math-block{color:var(--ink)}
+  .q-fig{display:block;max-width:100%;height:auto;margin:10px 0;border:1px solid var(--line);border-radius:8px;background:#fff}
+  .modal-q .q-fig,.qcard .q-fig{max-height:360px}
   code{background:#f1f3f5;padding:1px 5px;border-radius:5px;font-size:12px}
   .drop{border:2px dashed #c7dff5;border-radius:14px;padding:34px;text-align:center;cursor:pointer;background:#fafcff;transition:.15s}
   .drop:hover{border-color:var(--blue);background:var(--blue-soft)}
@@ -237,7 +239,7 @@
   function toast(msg,type='info'){const b=$('#toast');b.textContent=msg;b.className='toast show '+type;clearTimeout(b._t);b._t=setTimeout(()=>b.className='toast',3400);}
   function logLine(msg,cls=''){const l=$('#runLog');const t=new Date().toLocaleTimeString('zh-CN',{hour12:false});l.insertAdjacentHTML('beforeend',`<span class="${cls}">[${t}] ${esc(msg)}</span>\n`);l.scrollTop=l.scrollHeight;}
   function renderMath(el){if(!el)return;$$('.math-block',el).forEach(n=>{let raw=n.textContent.trim();raw=raw.replace(/^\\\(|\\\)$/g,'').replace(/^\\\[|\\\]$/g,'').trim();try{katex.render(raw,n,{displayMode:n.dataset.display==='1',throwOnError:false,strict:false});}catch(_){}});}
-  function mdToHtml(text){let s=esc(text??'');s=s.replace(/\$\$([\s\S]+?)\$\$/g,(_m,e)=>`<div class="math-block" data-display="1">\\[${e}\\]</div>`);s=s.replace(/\$([^$\n]+?)\$/g,(_m,e)=>`<span class="math-block" data-display="0">\\(${e}\\)</span>`);s=s.replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>');s=s.replace(/\n/g,'<br>');return s;}
+  function mdToHtml(text){let s=esc(text??'');s=s.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g,(_m,alt,url)=>`<img class="q-fig" src="${url}" alt="${alt||'题图'}">`);s=s.replace(/\$\$([\s\S]+?)\$\$/g,(_m,e)=>`<div class="math-block" data-display="1">\\[${e}\\]</div>`);s=s.replace(/\$([^$\n]+?)\$/g,(_m,e)=>`<span class="math-block" data-display="0">\\(${e}\\)</span>`);s=s.replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>');s=s.replace(/\n/g,'<br>');return s;}
 
   let profile=null, currentFile=null, paused=false;
   const BATCH=6; // 每批页数
@@ -328,7 +330,7 @@
         const to=Math.min(from+BATCH-1,total);
         try{
           logLine(`渲染第 ${from}–${to} 页…`);
-          const urls=await renderPages(pdf,from,to,scale);
+          const {urls,canvases}=await renderPages(pdf,from,to,scale);
           logLine(`上传并识别第 ${from}–${to} 页（${urls.length} 张图）…`);
           let result=null,lastErr=null;
           for(let attempt=1;attempt<=3;attempt++){
@@ -347,6 +349,12 @@
           $('#progText').textContent=`已处理 ${Math.min(nextPage-1,total)} / ${total} 页 · 累计提取 ${totalExtracted} 题`;
           $('#sBatch').textContent=`${from}–${to}`;
           logLine(`✓ 第 ${from}–${to} 页完成：提取 ${result.extracted||0} 题，AI 补答案 ${result.aiAnswered||0} 题，知识点复用 ${result.reusedKp||0} / 新建 ${result.newKp||0}${result.allowNewKp===false?'（严格复用模式）':''}；章节：${(result.chapters||[]).join('、')||'—'}`,'ok');
+          if((result.figureTasks||[]).length){
+            logLine(`检测到 ${result.figureTasks.length} 处图形，正在自动裁剪并回填…`);
+            const done=await cropAndAttach(result.figureTasks,canvases);
+            logLine(`图形处理完成：成功回填 ${done}/${result.figureTasks.length} 处`,done===result.figureTasks.length?'ok':'warn');
+          }
+          canvases.forEach(c=>{c.width=c.height=0;}); // 释放 canvas
           await refreshStats();
         }catch(e){
           logLine(`✗ 第 ${from}–${to} 页最终失败：${e.message}（下次续传会从此页重试）`,'err');
@@ -360,7 +368,7 @@
   }
 
   async function renderPages(pdf,from,to,scale){
-    const urls=[];
+    const urls=[],canvases=[];
     for(let p=from;p<=to;p++){
       const page=await pdf.getPage(p);
       const vp=page.getViewport({scale});
@@ -375,9 +383,41 @@
       const key=`quiz-pages/${Date.now()}_${p}.jpg`;
       await uploadFile('apcal-images',key,blob);
       urls.push(publicUrl('apcal-images',key));
-      canvas.width=canvas.height=0; // 释放内存
+      canvases.push(canvas); // 保留供图形裁剪，批次结束后释放
     }
-    return urls;
+    return {urls,canvases};
+  }
+
+  // 按 AI 给出的归一化 bbox 从页面 canvas 裁出图形，上传后回填到草稿题干
+  async function cropAndAttach(tasks,canvases){
+    let done=0;
+    for(const t of tasks){
+      try{
+        const src=canvases[t.pageIndex];
+        if(!src||!Array.isArray(t.bbox)||t.bbox.length!==4)continue;
+        const W=src.width,H=src.height;
+        let [x1,y1,x2,y2]=t.bbox.map(v=>Math.max(0,Math.min(1000,Number(v)||0)));
+        // 轻微外扩避免裁掉边缘；底边反而微收，避免带入下一题文字
+        const pad=Math.max(4,Math.round(W*0.006));
+        const sx=Math.max(0,Math.round(x1/1000*W)-pad), sy=Math.max(0,Math.round(y1/1000*H)-pad);
+        const ex=Math.min(W,Math.round(x2/1000*W)+pad), ey=Math.min(H,Math.round(y2/1000*H)-Math.round(pad*0.5));
+        const sw=ex-sx, sh=ey-sy;
+        if(sw<10||sh<10)continue;
+        const c=document.createElement('canvas');
+        c.width=sw;c.height=sh;
+        const cx=c.getContext('2d');
+        cx.fillStyle='#fff';cx.fillRect(0,0,sw,sh);
+        cx.drawImage(src,sx,sy,sw,sh,0,0,sw,sh);
+        const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',0.9));
+        const key=`quiz-figs/${Date.now()}_${t.draftId}_${t.figIndex}.jpg`;
+        await uploadFile('apcal-images',key,blob);
+        const url=publicUrl('apcal-images',key);
+        await callAI({action:'attachFigure',draftId:t.draftId,figIndex:t.figIndex,url,desc:t.desc||'题图'});
+        done++;
+        c.width=c.height=0;
+      }catch(e){logLine(`图形裁剪失败（${t.desc||'题图'}）：${e.message}`,'warn');}
+    }
+    return done;
   }
 
   // ========== AI 生成 ==========
