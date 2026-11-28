@@ -1,0 +1,1011 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AP Calculus 教学平台 · 老师端</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <style>
+/* AP Calculus 教学平台 · 共用样式 v2（浅色主题 · 精致版） */
+:root {
+  --bg-1: #f5f7ff;
+  --bg-2: #eef2ff;
+  --bg-3: #f0f9ff;
+  --surface: #ffffff;
+  --ink: #1e293b;
+  --muted: #64748b;
+  --line: #e2e8f0;
+  --primary: #4f46e5;
+  --primary-2: #6366f1;
+  --primary-soft: #eef2ff;
+  --teal: #0d9488;
+  --teal-soft: #ecfdf5;
+  --amber: #b45309;
+  --amber-soft: #fffbeb;
+  --red: #dc2626;
+  --red-soft: #fef2f2;
+  --radius: 16px;
+  --shadow: 0 1px 3px rgba(15, 23, 42, .04), 0 10px 30px rgba(15, 23, 42, .05);
+  --shadow-lg: 0 12px 40px rgba(79, 70, 229, .16), 0 2px 8px rgba(15, 23, 42, .04);
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: linear-gradient(135deg, var(--bg-1) 0%, var(--bg-2) 50%, var(--bg-3) 100%);
+  background-attachment: fixed;
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 14px;
+  line-height: 1.6;
+}
+a { color: var(--primary); text-decoration: none; transition: color .15s; }
+a:hover { color: var(--primary-2); }
+h1, h2, h3 { font-weight: 600; margin: 0; letter-spacing: -.01em; }
+h1 { font-size: 22px; }
+h2 { font-size: 17px; margin-bottom: 14px; }
+h3 { font-size: 14px; margin-bottom: 10px; }
+small, .muted { color: var(--muted); }
+code { background: var(--primary-soft); color: var(--primary); padding: 1px 6px; border-radius: 5px; font-size: .92em; }
+
+/* ---------- 顶栏 ---------- */
+.topbar {
+  display: flex; align-items: center; justify-content: space-between;
+  background: rgba(255, 255, 255, .92);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--line);
+  padding: 13px 28px;
+  position: sticky; top: 0; z-index: 20;
+}
+.topbar .brand {
+  font-size: 16px; font-weight: 600;
+  display: flex; align-items: center; gap: 10px;
+}
+.topbar .brand::before {
+  content: '∫'; display: inline-flex; align-items: center; justify-content: center;
+  width: 32px; height: 32px; border-radius: 9px;
+  background: linear-gradient(135deg, var(--primary), var(--primary-2));
+  color: #fff; font-size: 19px; font-family: Georgia, serif;
+  box-shadow: 0 4px 10px rgba(79, 70, 229, .28);
+}
+.topbar .right { display: flex; align-items: center; gap: 14px; color: var(--muted); font-size: 13px; }
+
+.wrap { max-width: 1080px; margin: 0 auto; padding: 26px 24px 48px; }
+
+/* ---------- 登录卡片 ---------- */
+.login-card {
+  max-width: 420px;
+  margin: 9vh auto;
+  background: rgba(255, 255, 255, .96);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, .9);
+  border-radius: 22px;
+  padding: 40px 38px 34px;
+  box-shadow: var(--shadow-lg);
+  position: relative;
+  overflow: hidden;
+}
+.login-card::before {
+  content: ''; position: absolute; left: 0; right: 0; top: 0; height: 5px;
+  background: linear-gradient(90deg, var(--primary), var(--primary-2), #22d3ee);
+}
+.brand-mark {
+  width: 58px; height: 58px; border-radius: 17px;
+  display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, var(--primary), var(--primary-2));
+  color: #fff; font-size: 30px; font-family: Georgia, serif;
+  box-shadow: 0 8px 20px rgba(79, 70, 229, .3);
+  margin-bottom: 20px;
+}
+.login-card h1 { font-size: 24px; margin-bottom: 6px; }
+.login-card > p { color: var(--muted); margin: 0 0 26px; font-size: 13.5px; }
+.login-card .btn-row { margin-top: 22px; }
+.login-card .btn-row button { width: 100%; padding: 12px; font-size: 15px; }
+.login-foot {
+  margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line);
+  font-size: 12.5px; color: var(--muted); text-align: center;
+}
+
+/* ---------- 门户导航 ---------- */
+.portal-title { margin: 4px 0 14px; font-size: 13px; font-weight: 600; color: var(--muted); letter-spacing: .02em; }
+.portal { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 760px) { .portal { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.portal-card {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 20px; cursor: pointer;
+  box-shadow: var(--shadow);
+  transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease;
+}
+.portal-card:hover {
+  transform: translateY(-4px);
+  border-color: #c7d2fe;
+  box-shadow: 0 14px 30px rgba(79, 70, 229, .12);
+}
+.portal-card.active {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-soft), var(--shadow);
+}
+.portal-card .dot {
+  width: 42px; height: 42px; border-radius: 12px; margin-bottom: 14px;
+  display: flex; align-items: center; justify-content: center;
+  color: #fff; font-size: 20px; font-weight: 600;
+  box-shadow: 0 5px 12px rgba(15, 23, 42, .12);
+}
+.portal-card .name { font-size: 15px; font-weight: 600; }
+.portal-card .desc { font-size: 12px; color: var(--muted); margin-top: 3px; }
+
+/* ---------- 工作区 ---------- */
+.workspace {
+  background: var(--surface); border: 1px solid var(--line);
+  border-radius: var(--radius); padding: 24px; margin-top: 22px; min-height: 340px;
+  box-shadow: var(--shadow);
+}
+.panel { display: none; }
+.panel.active { display: block; animation: fadeIn .2s ease; }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.panel-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; margin-bottom: 18px; padding-bottom: 14px; border-bottom: 1px solid var(--line);
+}
+.panel-head h2 { margin: 0; }
+
+/* ---------- 表单 ---------- */
+input, select, textarea, button { font: inherit; color: var(--ink); }
+input, select, textarea {
+  border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px;
+  background: #fff; width: 100%; outline: none;
+  transition: border-color .15s, box-shadow .15s;
+}
+input:focus, select:focus, textarea:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-soft);
+}
+textarea { min-height: 84px; resize: vertical; }
+button {
+  border: 1px solid var(--line); background: #fff; border-radius: 10px;
+  padding: 9px 16px; cursor: pointer; font-weight: 500;
+  transition: transform .12s, box-shadow .15s, border-color .15s, background .15s;
+}
+button:hover { border-color: #c7d2fe; transform: translateY(-1px); box-shadow: 0 4px 10px rgba(15, 23, 42, .07); }
+button:active { transform: none; }
+button.primary {
+  background: linear-gradient(135deg, var(--primary), var(--primary-2));
+  color: #fff; border-color: transparent;
+  box-shadow: 0 4px 12px rgba(79, 70, 229, .25);
+}
+button.primary:hover { box-shadow: 0 6px 18px rgba(79, 70, 229, .35); }
+button.danger { color: var(--red); border-color: #fecaca; background: var(--red-soft); }
+button:disabled { opacity: .5; cursor: not-allowed; transform: none; box-shadow: none; }
+.btn-row { display: flex; gap: 9px; flex-wrap: wrap; }
+.field { margin-bottom: 14px; }
+.field label { display: block; font-size: 12.5px; font-weight: 500; margin-bottom: 6px; color: var(--muted); }
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+@media (max-width: 760px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+
+/* ---------- 列表 / 表格 ---------- */
+.list { display: flex; flex-direction: column; gap: 9px; }
+.row {
+  display: flex; align-items: center; gap: 12px; padding: 13px 15px;
+  background: #fff; border: 1px solid var(--line); border-radius: 11px;
+  transition: border-color .15s, box-shadow .15s;
+}
+.row:hover { border-color: #c7d2fe; box-shadow: 0 3px 10px rgba(15, 23, 42, .04); }
+.row .grow { flex: 1; min-width: 0; }
+.row .title { font-weight: 600; }
+.row .sub { color: var(--muted); font-size: 12px; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { text-align: left; padding: 11px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; background: #f8fafc; }
+tbody tr:hover { background: #fafbff; }
+.badge {
+  display: inline-block; font-size: 12px; padding: 3px 10px; border-radius: 999px;
+  background: var(--primary-soft); color: var(--primary); font-weight: 500;
+}
+.badge.green { background: var(--teal-soft); color: var(--teal); }
+.badge.amber { background: var(--amber-soft); color: var(--amber); }
+.badge.red { background: var(--red-soft); color: var(--red); }
+
+/* ---------- 数学渲染 ---------- */
+.math-block { color: var(--ink); }
+.katex { font-size: 1.02em; }
+
+/* ---------- 题目卡 ---------- */
+.question-card {
+  background: #fff; border: 1px solid var(--line); border-radius: 14px;
+  padding: 18px; margin-bottom: 15px; box-shadow: 0 2px 8px rgba(15, 23, 42, .03);
+}
+.question-card .qhead { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.question-card .stem { margin-bottom: 14px; }
+.option { display: flex; gap: 10px; padding: 7px 10px; border-radius: 8px; align-items: flex-start; transition: background .12s; }
+.option:hover { background: #f8fafc; }
+.option input { width: auto; margin-top: 4px; }
+.frq-input { width: 100%; min-height: 130px; }
+
+/* ---------- 学生端标签页 ---------- */
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 18px; }
+.tab { padding: 10px 18px; cursor: pointer; border-bottom: 2px solid transparent; color: var(--muted); font-weight: 500; transition: color .15s, border-color .15s; }
+.tab:hover { color: var(--primary); }
+.tab.active { color: var(--primary); border-bottom-color: var(--primary); }
+
+/* ---------- 计时器 ---------- */
+.countdown {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 19px; font-weight: 600; color: var(--teal);
+}
+.countdown.danger { color: var(--red); animation: pulse 1s infinite; }
+@keyframes pulse { 50% { opacity: .55; } }
+
+/* ---------- Toast ---------- */
+.toast {
+  position: fixed; left: 50%; bottom: 28px; transform: translate(-50%, 20px);
+  background: #1e293b; color: #fff; padding: 12px 20px; border-radius: 10px;
+  font-size: 13.5px; box-shadow: 0 10px 30px rgba(15, 23, 42, .25);
+  opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 999;
+  max-width: 80vw;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+.toast.error { background: var(--red); }
+
+.hint {
+  background: var(--amber-soft); border: 1px solid #fde68a; color: #92400e;
+  border-radius: 10px; padding: 11px 14px; font-size: 12.5px; margin-bottom: 16px;
+}
+.empty { color: var(--muted); text-align: center; padding: 40px; }
+
+</style>
+</head>
+<body>
+  <!-- 登录 -->
+  <div id="loginView" class="login-card" style="display:none">
+    <div class="brand-mark">∫</div>
+    <h1>老师端</h1>
+    <p>AP Calculus 题库与答题系统</p>
+    <div class="field"><label>用户名</label><input id="loginUsername" type="text" placeholder="请输入用户名" autocomplete="username"></div>
+    <div class="field"><label>密码</label><input id="loginPassword" type="password" placeholder="请输入密码"></div>
+    <div class="btn-row"><button id="loginBtn" class="primary">登 录</button></div>
+    <div class="login-foot">学生请走 <a href="student.html">学生端 →</a></div>
+  </div>
+
+  <!-- 主界面 -->
+  <div id="appView" style="display:none">
+    <div class="topbar">
+      <div class="brand">AP Calculus 教学平台 <small>· 老师端</small></div>
+      <div class="right">
+        <span id="whoami"></span>
+        <a href="student.html" target="_blank">学生端 ↗</a>
+        <button id="logoutBtn">退出</button>
+      </div>
+    </div>
+    <div class="wrap">
+      <div class="portal-title">门户导航 · 点击卡片切换功能</div>
+      <div class="portal" id="portal">
+        <div class="portal-card" data-panel="students"><div class="dot" style="background:#888780"></div><div class="name">学生名册</div><div class="desc">添加 · 批量导入账号</div></div>
+        <div class="portal-card" data-panel="library"><div class="dot" style="background:#378ADD"></div><div class="name">题库管理</div><div class="desc">PDF 解析 · 校验入库</div></div>
+        <div class="portal-card" data-panel="papers"><div class="dot" style="background:#1D9E75"></div><div class="name">组卷中心</div><div class="desc">练习单 · 全真模拟</div></div>
+        <div class="portal-card" data-panel="assign"><div class="dot" style="background:#BA7517"></div><div class="name">发放试卷</div><div class="desc">选学生 · 生成链接</div></div>
+        <div class="portal-card" data-panel="grading"><div class="dot" style="background:#D4537E"></div><div class="name">阅卷打分</div><div class="desc">AI 预判 · 人工复核</div></div>
+        <div class="portal-card" data-panel="mastery"><div class="dot" style="background:#7F77DD"></div><div class="name">学情看板</div><div class="desc">知识点掌握度</div></div>
+      </div>
+
+      <div class="workspace">
+        <!-- 1. 学生名册 -->
+        <section class="panel" id="panel-students">
+          <div class="panel-head"><h2>学生名册</h2><div class="btn-row"><button id="addStudentBtn" class="primary">+ 添加学生</button><button id="bulkStudentBtn">批量导入</button></div></div>
+          <div class="hint">创建账号使用「用户名 + 初始密码」登录；密码统一为 <code>ApCalc@2026</code>，请提醒学生首次登录后自行修改。若创建失败，请检查云函数 <code>apcalCreateStudent</code> 的密钥配置。</div>
+          <div id="studentForm" style="display:none;margin-bottom:16px">
+            <div class="grid-3">
+              <div class="field"><label>姓名</label><input id="newStuName"></div>
+              <div class="field"><label>用户名（登录账号）</label><input id="newStuUsername" type="text" autocomplete="off"></div>
+              <div class="field"><label>初始密码</label><input id="newStuPwd" value="ApCalc@2026"></div>
+            </div>
+            <div class="btn-row"><button id="saveStudentBtn" class="primary">创建账号</button><button id="cancelStudentBtn">取消</button></div>
+          </div>
+          <div id="bulkForm" style="display:none;margin-bottom:16px">
+            <div class="field"><label>每行一个：姓名,用户名（密码统一为 ApCalc@2026）</label><textarea id="bulkText" placeholder="张三,zhangsan&#10;李四,lisi"></textarea></div>
+            <div class="btn-row"><button id="bulkSaveBtn" class="primary">批量创建</button><button id="bulkCancelBtn">取消</button></div>
+          </div>
+          <div id="studentsList" class="list"></div>
+        </section>
+
+        <!-- 2. 题库管理 -->
+        <section class="panel" id="panel-library">
+          <div class="panel-head"><h2>题库管理</h2><div class="btn-row"><button id="uploadPdfBtn" class="primary">上传 PDF 并解析</button></div></div>
+          <div class="hint">AI 提取的题目先进入「待校验草稿」，确认无误后才正式入库；缺答案的会自动补答案。**不支持 AI 实时联网抓题，避免版权风险。**</div>
+          <div class="grid-3" style="margin-bottom:16px">
+            <div class="field"><label>章节提示（可选）</label><input id="pdfChapter" placeholder="如：Chapter 5 Integration"></div>
+            <div class="field"><label>小节提示（可选）</label><input id="pdfSection" placeholder="如：5.1 Antiderivatives"></div>
+            <div class="field"><label>筛选状态</label><select id="draftFilter"><option value="pending">待校验</option><option value="approved">已通过</option><option value="all">全部</option></select></div>
+          </div>
+          <input id="pdfFile" type="file" accept="application/pdf" style="display:none">
+          <h3>待校验草稿 <span id="draftCount" class="badge">0</span></h3>
+          <div id="draftsList" class="list"></div>
+          <h3 style="margin-top:20px">正式题库 <span id="qCount" class="badge green">0</span></h3>
+          <div id="questionsList" class="list"></div>
+        </section>
+
+        <!-- 3. 组卷中心 -->
+        <section class="panel" id="panel-papers">
+          <div class="panel-head"><h2>组卷中心</h2></div>
+          <div class="grid-2">
+            <div class="field"><label>组卷模式</label><select id="paperMode"><option value="custom">按章节/知识点组练习单</option><option value="official">AP BC 全真模拟（官方结构）</option></select></div>
+            <div class="field"><label>试卷标题</label><input id="paperTitle" value="AP Calculus BC 练习卷"></div>
+          </div>
+          <div id="customPaper">
+            <div class="grid-3">
+              <div class="field"><label>章节</label><input id="fChapter" placeholder="留空=不限"></div>
+              <div class="field"><label>知识点</label><input id="fKp" placeholder="留空=不限"></div>
+              <div class="field"><label>题量</label><input id="fCount" type="number" value="10" min="1" max="100"></div>
+            </div>
+            <div class="grid-3">
+              <div class="field"><label>题型</label><select id="fType"><option value="">不限</option><option value="MCQ">MCQ 单选</option><option value="FRQ">FRQ 自由作答</option></select></div>
+              <div class="field"><label>计算器</label><select id="fCalc"><option value="">不限</option><option value="false">无计算器</option><option value="true">允许计算器</option></select></div>
+              <div class="field"><label>时长（分钟）</label><input id="fMinutes" type="number" value="60"></div>
+            </div>
+            <div class="field"><label><input type="checkbox" id="fWeak" style="width:auto"> 薄弱知识点优先（正确率 &lt; 60% 的优先抽题）</label></div>
+          </div>
+          <div id="officialPaper" style="display:none">
+            <div class="hint">官方结构：MCQ 45 题（Part A 30 题无计算器 / Part B 15 题有计算器）+ FRQ 6 题（Part A 2 题有计算器 / Part B 4 题无计算器）；可只覆盖部分章节，题量与结构照官方。</div>
+            <div class="grid-2">
+              <div class="field"><label>限定章节（可选）</label><input id="oChapter" placeholder="如：Chapter 5-7"></div>
+              <div class="field"><label>时长（分钟）</label><input id="oMinutes" type="number" value="195"></div>
+            </div>
+          </div>
+          <div class="btn-row" style="margin:16px 0">
+            <button id="buildBtn" class="primary">生成试卷</button>
+            <button id="aiFillBtn">⚙ AI 补题（默认关闭 · 题库不足时点此）</button>
+          </div>
+          <div id="aiFillBox" style="display:none;margin-bottom:16px">
+            <div class="grid-3">
+              <div class="field"><label>补题数量</label><input id="aiCount" type="number" value="5" min="1" max="30"></div>
+              <div class="field"><label>章节</label><input id="aiChapter"></div>
+              <div class="field"><label>知识点</label><input id="aiKp"></div>
+            </div>
+            <div class="field"><label>题型</label><select id="aiType"><option value="">不限</option><option value="MCQ">MCQ</option><option value="FRQ">FRQ</option></select></div>
+            <div class="btn-row"><button id="aiFillRun" class="primary">调用 AI 生成草稿</button><button id="aiFillClose">收起</button></div>
+          </div>
+          <div id="paperResult"></div>
+        </section>
+
+        <!-- 4. 发放试卷 -->
+        <section class="panel" id="panel-assign">
+          <div class="panel-head"><h2>发放试卷</h2></div>
+          <div class="grid-2">
+            <div class="field"><label>选择试卷</label><select id="assignExam"></select></div>
+            <div class="field"><label>答题时长（分钟）</label><input id="assignMinutes" type="number" value="60"></div>
+          </div>
+          <h3>选择学生（可多选）</h3>
+          <div id="assignStudents" class="list" style="max-height:220px;overflow:auto;margin-bottom:16px"></div>
+          <div class="btn-row"><button id="assignBtn" class="primary">生成专属链接</button></div>
+          <div id="assignResult" style="margin-top:16px"></div>
+        </section>
+
+        <!-- 5. 阅卷打分 -->
+        <section class="panel" id="panel-grading">
+          <div class="panel-head"><h2>阅卷打分</h2><div class="btn-row"><button id="aiGradeBtn">⚙ AI 预打分（默认关闭 · 收到答卷后点此）</button></div></div>
+          <div class="field"><label>选择已提交答卷</label><select id="gradeAssignment"></select></div>
+          <div id="gradeArea"></div>
+        </section>
+
+        <!-- 6. 学情看板 -->
+        <section class="panel" id="panel-mastery">
+          <div class="panel-head"><h2>学情看板</h2></div>
+          <div class="field" style="max-width:320px"><label>筛选学生</label><select id="masteryStudent"><option value="">全部学生</option></select></div>
+          <div id="masteryArea"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+  <script src="https://static.cloudbase.net/cloudbase-js-sdk/3.11.2/cloudbase.full.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script>
+// ============================================================
+// CloudBase 前端配置（env + Publishable Key 都是公开值，不是密钥）
+// 千问 API Key 绝不写在这里，它只存在云函数环境变量里
+// ============================================================
+window.APP_CONFIG = {
+  ENV_ID: 'civil-prawn-d0gflguvzee35fad8',
+  REGION: 'ap-shanghai',
+  PUBLISHABLE_KEY: 'eyJhbGciOiJSUzI1NiIsImtpZCI6IjZkN2IyMmIyLWI4NjktNDNjNy04NGY0LWY0NTE2MDgxNDRhNSJ9.eyJpc3MiOiJodHRwczovL2NpdmlsLXByYXduLWQwZ2ZsZ3V2emVlMzVmYWQ4LmFwLXNoYW5naGFpLnRjYi1hcGkudGVuY2VudGNsb3VkYXBpLmNvbSIsInN1YiI6ImFub24iLCJhdWQiOiJjaXZpbC1wcmF3bi1kMGdmbGd1dnplZTM1ZmFkOCIsImV4cCI6NDA5ODg1NDQzMywiaWF0IjoxNzk1MTcxMjMzLCJub25jZSI6IlpOYXlDMXJ5VERxTmg1UFpFM0pxN3ciLCJhdF9oYXNoIjoiWk5heUMxcnlURHFOaDVQWkUzSnE3dyIsIm5hbWUiOiJBbm9ueW1vdXMiLCJzY29wZSI6ImFub255bW91cyIsInByb2plY3RfaWQiOiJjaXZpbC1wcmF3bi1kMGdmbGd1dnplZTM1ZmFkOCIsIm1ldGEiOnsicGxhdGZvcm0iOiJQdWJsaXNoYWJsZUtleSJ9LCJyb2xlIjoiYW5vbiIsImlzX2Fub255bW91cyI6dHJ1ZSwiYXBwX21ldGFkYXRhIjp7InByb3ZpZGVyIjoiYW5vbnltb3VzIiwicHJvdmlkZXJzIjpbImFub255bW91cyJdfSwidXNlcl9tZXRhZGF0YSI6eyJuYW1lIjoiQW5vbnltb3VzIn0sInVzZXJfdHlwZSI6IiIsImNsaWVudF90eXBlIjoiY2xpZW50X3VzZXIiLCJpc19zeXN0ZW1fYWRtaW4iOmZhbHNlfQ.udoyytgC9Z6QZjHnz7-v9rtM7K2C6PVYhVX9KgOrx76Q_j4phvYpItbrMc8eAfRiewAzXvyW2heL2U3mTofad8-q10i5R8TyJ6ZsR80qzsTs6CcAk699o3uAhB0E5QTa7GqEDrhlnVtu9Bi9-DroWgMMgV6CXgLCz-d0h1YQq1AReBNe1JNJv7MYMQG08YGmUEqgfgGlKwB-G7YJ5Ya6b3WLEVNLRBAPHOCMa8ExCiy9fAK1oDRyBlLq4ieH7pOaMriPYm7Y7C0XyemeLQ_0E5PDRPg9QNTCenwDG3usKCKV9hZGeiVmTKZHPYFBMgwM-iBlOslXPAjDW3Au8u85Jw',
+  SITE_TEACHER: 'index.html',
+  SITE_STUDENT: 'student.html',
+};
+
+  </script>
+  <script>
+// 共享前端逻辑：CloudBase SDK、登录、KaTeX 渲染、云函数调用、工具函数
+const CFG = window.APP_CONFIG;
+const app = window.cloudbase.init({
+  env: CFG.ENV_ID,
+  region: CFG.REGION,
+  accessKey: CFG.PUBLISHABLE_KEY,
+  auth: { detectSessionInUrl: true },
+});
+const auth = app.auth;
+const db = app.rdb();          // CloudBase PG 查询客户端（Supabase 风格链式 API）
+const TBL = {
+  profiles: 'apcal_profiles', kp: 'apcal_knowledge_points',
+  questions: 'apcal_questions', drafts: 'apcal_question_drafts',
+  templates: 'apcal_exam_templates', instances: 'apcal_exam_instances',
+  examQuestions: 'apcal_exam_questions', assignments: 'apcal_student_assignments',
+  responses: 'apcal_student_responses', mastery: 'apcal_student_kp_mastery',
+};
+
+// ---------- DOM 工具 ----------
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function fmt(dt) {
+  if (!dt) return '—';
+  return new Date(dt).toLocaleString('zh-CN', { hour12: false });
+}
+function toast(msg, type = 'info') {
+  let box = $('#toast');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'toast';
+    document.body.appendChild(box);
+  }
+  box.textContent = msg;
+  box.className = `toast show ${type}`;
+  clearTimeout(box._t);
+  box._t = setTimeout(() => { box.className = 'toast'; }, 3200);
+}
+
+// ---------- KaTeX 渲染 Markdown + LaTeX ----------
+function renderMath(el) {
+  if (!el) return;
+  $$('.math-block', el).forEach((node) => {
+    const raw = node.textContent.replace(/^\\\[|\\\]$/g, '').trim();
+    try {
+      katex.render(raw, node, { displayMode: node.dataset.display === '1', throwOnError: false, strict: false });
+    } catch (_e) { /* 保留原文 */ }
+  });
+}
+function mdToHtml(text) {
+  let s = esc(text ?? '');
+  s = s.replace(/\$\$([\s\S]+?)\$\$/g, (_m, e) => `<div class="math-block" data-display="1">\\[${e}\\]</div>`);
+  s = s.replace(/\$([^$\n]+?)\$/g, (_m, e) => `<span class="math-block" data-display="0">\\(${e}\\)</span>`);
+  s = s.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  s = s.replace(/`(.+?)`/g, '<code>$1</code>');
+  s = s.replace(/\n/g, '<br>');
+  return s;
+}
+function mountMath(html, container) {
+  container.innerHTML = html;
+  renderMath(container);
+}
+
+// ---------- 登录（CloudBase Web SDK v3，用户名+密码）----------
+async function getSession() {
+  const { data } = await auth.getSession();
+  return data?.session ?? null;
+}
+async function currentUser() {
+  const session = await getSession();
+  return session?.user ?? null;
+}
+async function currentProfile() {
+  const u = await currentUser();
+  if (!u) return null;
+  // CloudBase JWT sub 是 user id（text）
+  const uid = u.id ?? u.sub ?? u.uid;
+  const { data } = await db.from(TBL.profiles).select('*').eq('id', uid).maybeSingle();
+  return data ?? null;
+}
+async function signIn(username, password) {
+  const { data, error } = await auth.signInWithPassword({ username, password });
+  if (error) throw error;
+  if (!data?.session) throw new Error('登录未返回有效会话');
+  return data.user;
+}
+async function signOut() {
+  await auth.signOut();
+}
+
+// ---------- 云函数调用（CloudBase：用 app.callFunction）----------
+async function callFunction(name, body) {
+  const session = await getSession();
+  if (!session) throw new Error('登录已过期，请重新登录');
+  const res = await app.callFunction({ name, data: body ?? {} });
+  const out = res?.result ?? res;
+  if (!out || out.error) throw new Error(out?.error || `云函数 ${name} 调用失败`);
+  return out;
+}
+
+// ---------- 存储（CloudBase PG storage）----------
+async function uploadFile(bucket, key, file) {
+  const { data, error } = await app.storage.from(bucket).upload(key, file);
+  if (error) throw new Error('上传失败：' + (error.message || error));
+  return data;
+}
+function publicUrl(bucket, key) {
+  const { data } = app.storage.from(bucket).getPublicUrl(key);
+  return data?.publicUrl ?? '';
+}
+
+// ---------- 倒计时显示 ----------
+function tickCountdown(deadline, onTimeout) {
+  const el = $('#countdown');
+  if (!el) return;
+  const end = new Date(deadline).getTime();
+  function step() {
+    const diff = end - Date.now();
+    if (diff <= 0) {
+      el.textContent = '已结束';
+      el.classList.add('danger');
+      if (onTimeout) onTimeout();
+      return;
+    }
+    const h = Math.floor(diff / 3600000);
+    const m = Math.floor((diff % 3600000) / 60000);
+    const s = Math.floor((diff % 60000) / 1000);
+    el.textContent = `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+    if (m < 5) el.classList.add('danger');
+    setTimeout(step, 1000);
+  }
+  step();
+}
+
+// 暴露给页面
+window.AP = {
+  $, $$, esc, fmt, toast, mdToHtml, mountMath, renderMath,
+  app, auth, db, TBL, getSession, currentUser, currentProfile, signIn, signOut, callFunction, uploadFile, publicUrl, tickCountdown,
+};
+
+  </script>
+  <script>
+// 老师端逻辑：门户切换 + 6 个工作区
+(() => {
+  const { $, $$, esc, fmt, toast, mdToHtml, mountMath, db, TBL, currentProfile, signIn, signOut, callFunction, uploadFile, publicUrl } = window.AP;
+  let profile = null;
+  let drafts = [], questions = [], students = [], exams = [], kps = [];
+
+  // ---------- 启动 ----------
+  document.addEventListener('DOMContentLoaded', async () => {
+    bindPortal();
+    bindLogin();
+    bindAll();
+    profile = await currentProfile();
+    if (!profile) { showLogin(); return; }
+    if (profile.role !== 'teacher') {
+      $('#loginView').innerHTML = '<h1>权限不足</h1><p>当前账号不是老师。请用老师账号登录，或在 CloudBase 数据库的 apcal_profiles 表中把该账号 role 改为 teacher。</p><a href="student.html">前往学生端</a>';
+      $('#loginView').style.display = 'block';
+      return;
+    }
+    showApp();
+    await loadAll();
+    switchPanel('students');
+  });
+
+  function showLogin() { $('#loginView').style.display = 'block'; $('#appView').style.display = 'none'; }
+  function showApp() {
+    $('#loginView').style.display = 'none';
+    $('#appView').style.display = 'block';
+    $('#whoami').textContent = profile.name;
+  }
+
+  function bindLogin() {
+    $('#loginBtn').onclick = async () => {
+      try {
+        await signIn($('#loginUsername').value.trim(), $('#loginPassword').value);
+        profile = await currentProfile();
+        if (profile?.role !== 'teacher') { toast('该账号不是老师', 'error'); return; }
+        showApp(); await loadAll(); switchPanel('students');
+      } catch (e) { toast('登录失败：' + e.message, 'error'); }
+    };
+    $('#logoutBtn').onclick = async () => { await signOut(); location.reload(); };
+  }
+
+  function bindPortal() {
+    $$('.portal-card').forEach((c) => {
+      c.onclick = () => switchPanel(c.dataset.panel);
+    });
+  }
+  function switchPanel(name) {
+    $$('.portal-card').forEach((c) => c.classList.toggle('active', c.dataset.panel === name));
+    $$('.panel').forEach((p) => p.classList.toggle('active', p.id === `panel-${name}`));
+  }
+
+  async function loadAll() {
+    const [d, q, s, e, k] = await Promise.all([
+      db.from(TBL.drafts).select('*').order('created_at', { ascending: false }),
+      db.from(TBL.questions).select('*').order('created_at', { ascending: false }).limit(200),
+      db.from(TBL.profiles).select('*').eq('role', 'student').order('name'),
+      db.from(TBL.instances).select('*').order('created_at', { ascending: false }),
+      db.from(TBL.kp).select('*'),
+    ]);
+    drafts = d.data ?? []; questions = q.data ?? []; students = s.data ?? []; exams = e.data ?? []; kps = k.data ?? [];
+    renderStudents(); renderDrafts(); renderQuestions(); renderAssignExams(); renderGradeSelect(); renderMasteryStudentFilter();
+  }
+
+  function bindAll() {
+    // 学生名册
+    $('#addStudentBtn').onclick = () => { $('#studentForm').style.display = 'block'; $('#bulkForm').style.display = 'none'; };
+    $('#cancelStudentBtn').onclick = () => { $('#studentForm').style.display = 'none'; };
+    $('#saveStudentBtn').onclick = async () => {
+      const name = $('#newStuName').value.trim(), username = $('#newStuUsername').value.trim(), password = $('#newStuPwd').value;
+      if (!name || !username || !password) return toast('请填完整', 'error');
+      try {
+        await callFunction('apcalCreateStudent', { name, username, password });
+        toast('学生账号已创建'); $('#studentForm').style.display = 'none'; await loadAll();
+      } catch (e) { toast('创建失败：' + e.message, 'error'); }
+    };
+    $('#bulkStudentBtn').onclick = () => { $('#bulkForm').style.display = 'block'; $('#studentForm').style.display = 'none'; };
+    $('#bulkCancelBtn').onclick = () => { $('#bulkForm').style.display = 'none'; };
+    $('#bulkSaveBtn').onclick = async () => {
+      const lines = $('#bulkText').value.split('\n').map(x => x.trim()).filter(Boolean);
+      let ok = 0;
+      for (const line of lines) {
+        const [name, username] = line.split(',').map(x => x?.trim());
+        if (!name || !username) continue;
+        try { await callFunction('apcalCreateStudent', { name, username, password: 'ApCalc@2026' }); ok++; }
+        catch (e) { toast(`${name} 创建失败：${e.message}`, 'error'); }
+      }
+      toast(`成功创建 ${ok} 个学生`); await loadAll();
+    };
+
+    // 题库管理
+    $('#uploadPdfBtn').onclick = () => $('#pdfFile').click();
+    $('#pdfFile').onchange = async (ev) => {
+      const file = ev.target.files[0]; if (!file) return;
+      const pdfKey = `${Date.now()}_${file.name}`;
+      const path = `apcal-pdfs/${pdfKey}`;
+      try {
+        toast('正在上传 PDF…');
+        await uploadFile('apcal-pdfs', pdfKey, file);
+
+        toast('正在把 PDF 转成图片…');
+        const imageUrls = await pdfToImages(file);
+        if (!imageUrls.length) throw new Error('PDF 转图片失败');
+        toast(`AI 正在识别 ${imageUrls.length} 页，可能需要几十秒…`);
+        const res = await callFunction('apcalParsePdf', {
+          imageUrls, sourcePdfPath: path,
+          chapterHint: $('#pdfChapter').value.trim(), sectionHint: $('#pdfSection').value.trim(),
+        });
+        toast(`提取 ${res.extracted} 题，AI 补答案 ${res.aiAnswered} 题`); await loadAll();
+      } catch (e) { toast('解析失败：' + e.message, 'error'); }
+      ev.target.value = '';
+    };
+    $('#draftFilter').onchange = renderDrafts;
+
+    // 组卷
+    $('#paperMode').onchange = () => {
+      const c = $('#paperMode').value === 'custom';
+      $('#customPaper').style.display = c ? 'block' : 'none';
+      $('#officialPaper').style.display = c ? 'none' : 'block';
+    };
+    $('#buildBtn').onclick = buildExam;
+    $('#aiFillBtn').onclick = () => { $('#aiFillBox').style.display = 'block'; };
+    $('#aiFillClose').onclick = () => { $('#aiFillBox').style.display = 'none'; };
+    $('#aiFillRun').onclick = async () => {
+      toast('AI 正在生成草稿…');
+      try {
+        const res = await callFunction('apcalGenerateQuestions', {
+          count: Number($('#aiCount').value) || 5,
+          chapter: $('#aiChapter').value.trim() || null,
+          knowledgePoint: $('#aiKp').value.trim() || null,
+          questionType: $('#aiType').value || null,
+        });
+        toast(`已生成 ${res.count} 道草稿，请到题库管理校验`); await loadAll();
+      } catch (e) { toast('AI 生成失败：' + e.message, 'error'); }
+    };
+
+    // 发放试卷
+    $('#assignBtn').onclick = assignExam;
+
+    // 阅卷
+    $('#gradeAssignment').onchange = renderGradeArea;
+    $('#aiGradeBtn').onclick = async () => {
+      const id = $('#gradeAssignment').value; if (!id) return toast('请先选择答卷', 'error');
+      toast('AI 正在预打分…');
+      try {
+        const res = await callFunction('apcalAiGrade', { assignmentId: id });
+        toast(`已给 ${res.graded} 道 FRQ 建议分，请核对`); await renderGradeArea();
+      } catch (e) { toast('AI 判分失败：' + e.message, 'error'); }
+    };
+
+    // 学情
+    $('#masteryStudent').onchange = renderMastery;
+  }
+
+  // PDF → 逐页图片（pdf.js 动态加载），上传到公开 bucket 供 VL 识别
+  async function pdfToImages(file) {
+    const pdfjsLib = await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs');
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
+    const buf = await file.arrayBuffer();
+    const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+    const urls = [];
+    const maxPages = Math.min(pdf.numPages, 60);
+    for (let p = 1; p <= maxPages; p++) {
+      const page = await pdf.getPage(p);
+      const viewport = page.getViewport({ scale: 1.6 });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.min(viewport.width, 1800);
+      canvas.height = canvas.width * viewport.height / viewport.width;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      await page.render({ canvasContext: ctx, viewport: page.getViewport({ scale: canvas.width / viewport.width }) }).promise;
+      const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.85));
+      const key = `pages/${Date.now()}_${p}.jpg`;
+      await uploadFile('apcal-images', key, blob);
+      urls.push(publicUrl('apcal-images', key));
+    }
+    return urls;
+  }
+
+  // ---------- 学生名册 ----------
+  function renderStudents() {
+    const el = $('#studentsList');
+    if (!students.length) { el.innerHTML = '<div class="empty">还没有学生，点「添加学生」创建账号</div>'; return; }
+    el.innerHTML = students.map(s => `<div class="row">
+      <div class="grow"><div class="title">${esc(s.name)}</div><div class="sub">${esc(s.username ?? '')}</div></div>
+      <span class="badge green">学生</span></div>`).join('');
+  }
+
+  // ---------- 题库草稿 ----------
+  function renderDrafts() {
+    const filter = $('#draftFilter').value;
+    const list = drafts.filter(d => filter === 'all' || d.status === filter);
+    $('#draftCount').textContent = drafts.filter(d => d.status === 'pending').length;
+    const el = $('#draftsList');
+    if (!list.length) { el.innerHTML = '<div class="empty">暂无草稿</div>'; return; }
+    el.innerHTML = list.map(d => `<div class="question-card" data-id="${d.id}">
+      <div class="qhead"><span class="badge ${d.status === 'approved' ? 'green' : 'amber'}">${d.status === 'approved' ? '已通过' : d.status === 'rejected' ? '已拒绝' : '待校验'}</span>
+      <span class="muted">${esc(d.chapter_hint ?? '')} ${esc(d.section_hint ?? '')} · ${d.question_type}</span></div>
+      <div class="stem" data-math>${mdToHtml(d.stem_md)}</div>
+      <details><summary>查看/编辑（含答案）</summary>
+        <div class="field"><label>题干（Markdown + LaTeX）</label><textarea class="d-stem">${esc(d.stem_md)}</textarea></div>
+        <div class="field"><label>选项（MCQ，每行一个）</label><textarea class="d-options">${esc((d.options_json ?? []).join('\n'))}</textarea></div>
+        <div class="field"><label>答案</label><textarea class="d-answer">${esc(d.answer_md ?? '')}</textarea></div>
+        <div class="field"><label>解析</label><textarea class="d-solution">${esc(d.solution_md ?? '')}</textarea></div>
+        <div class="grid-3">
+          <div class="field"><label>知识点</label><input class="d-kp" value="${esc(d.kp_hint ?? '')}"></div>
+          <div class="field"><label>难度 1-5</label><input class="d-diff" type="number" min="1" max="5" value="${d.difficulty}"></div>
+          <div class="field"><label>分值</label><input class="d-score" type="number" step="0.5" value="${d.full_score}"></div>
+        </div>
+        <div class="btn-row"><button class="d-approve primary">校验通过并入库</button><button class="d-reject danger">拒绝</button></div>
+      </details>
+    </div>`).join('');
+    $$('.math-block', el).forEach(n => window.AP.renderMath(n.parentElement));
+    $$('.question-card', el).forEach(card => {
+      const id = card.dataset.id;
+      $('.d-approve', card).onclick = async () => {
+        const patch = {
+          stem_md: $('.d-stem', card).value,
+          options_json: $('.d-options', card).value ? $('.d-options', card).value.split('\n').map(x => x.trim()).filter(Boolean) : null,
+          answer_md: $('.d-answer', card).value || null,
+          solution_md: $('.d-solution', card).value || null,
+          kp_hint: $('.d-kp', card).value || null,
+          difficulty: Number($('.d-diff', card).value) || 3,
+          full_score: Number($('.d-score', card).value) || 1,
+        };
+        const d = drafts.find(x => x.id === id);
+        // 匹配/创建知识点
+        let kpId = d.kp_id;
+        if (patch.kp_hint) {
+          const { data: found } = await db.from(TBL.kp).select('id').ilike('name', `%${patch.kp_hint}%`).maybeSingle();
+          if (found) kpId = found.id;
+          else {
+            const { data: created } = await db.from(TBL.kp)
+              .insert({ name: patch.kp_hint, chapter: d.chapter_hint ?? '未分类', section: d.section_hint }).select('id').single();
+            kpId = created?.id ?? null;
+          }
+        }
+        const { error } = await db.from(TBL.questions).insert({
+          kp_id: kpId, question_type: d.question_type, stem_md: patch.stem_md, options_json: patch.options_json,
+          answer_md: patch.answer_md, solution_md: patch.solution_md, difficulty: patch.difficulty,
+          calc_flag: d.calc_flag, full_score: patch.full_score, source: d.source, ap_topic: d.ap_topic,
+          reviewed: true, created_by: profile.id,
+        });
+        if (error) return toast('入库失败：' + error.message, 'error');
+        await db.from(TBL.drafts).update({ status: 'approved', ...patch }).eq('id', id);
+        toast('已入库'); await loadAll();
+      };
+      $('.d-reject', card).onclick = async () => {
+        await db.from(TBL.drafts).update({ status: 'rejected' }).eq('id', id);
+        toast('已拒绝'); await loadAll();
+      };
+    });
+  }
+
+  function renderQuestions() {
+    $('#qCount').textContent = questions.length;
+    const el = $('#questionsList');
+    if (!questions.length) { el.innerHTML = '<div class="empty">题库为空，请上传 PDF 或用 AI 补题</div>'; return; }
+    el.innerHTML = questions.slice(0, 50).map(q => `<div class="row">
+      <div class="grow"><div class="title">${q.question_type} · ${esc((q.stem_md ?? '').slice(0, 80))}…</div>
+      <div class="sub">${esc(kps.find(k => k.id === q.kp_id)?.name ?? '未分类')} · ${esc(q.source ?? '')} · 难度 ${q.difficulty}</div></div>
+      <span class="badge ${q.answer_md ? 'green' : 'amber'}">${q.answer_md ? '有答案' : '缺答案'}</span></div>`).join('');
+  }
+
+  // ---------- 组卷 ----------
+  async function buildExam() {
+    const mode = $('#paperMode').value;
+    const title = $('#paperTitle').value.trim() || 'AP Calculus 练习卷';
+    let picks = [], structure = [];
+
+    if (mode === 'custom') {
+      const chapter = $('#fChapter').value.trim(), kpText = $('#fKp').value.trim();
+      const count = Math.max(1, Number($('#fCount').value) || 10);
+      const type = $('#fType').value, calc = $('#fCalc').value, minutes = Number($('#fMinutes').value) || 60;
+      let query = db.from(TBL.questions).select('*').eq('reviewed', true);
+      if (type) query = query.eq('question_type', type);
+      if (calc) query = query.eq('calc_flag', calc === 'true');
+      const { data: pool } = await query;
+      let filtered = (pool ?? []).filter(q => {
+        const kp = kps.find(k => k.id === q.kp_id);
+        if (chapter && !(kp?.chapter ?? '').toLowerCase().includes(chapter.toLowerCase())) return false;
+        if (kpText && !((kp?.name ?? '').includes(kpText) || (q.ap_topic ?? '').includes(kpText))) return false;
+        return true;
+      });
+      if ($('#fWeak').checked) {
+        const { data: mastery } = await db.from(TBL.mastery).select('student_id,kp_id,total_questions,correct_questions');
+        const weak = new Set((mastery ?? []).filter(m => m.total_questions > 0 && m.correct_questions / m.total_questions < 0.6).map(m => m.kp_id));
+        filtered.sort((a, b) => (weak.has(b.kp_id) ? 1 : 0) - (weak.has(a.kp_id) ? 1 : 0));
+      } else {
+        filtered.sort(() => Math.random() - 0.5);
+      }
+      picks = filtered.slice(0, count);
+      structure = [{ label: '练习题', count: picks.length, minutes }];
+      if (picks.length < count) toast(`题库只找到 ${picks.length} 题，不足 ${count} 题，可点 AI 补题`, 'error');
+    } else {
+      const chapter = $('#oChapter').value.trim(), minutes = Number($('#oMinutes').value) || 195;
+      const { data: tpl } = await db.from(TBL.templates).select('*').eq('is_official_bc', true).maybeSingle();
+      if (!tpl) return toast('未找到官方模板，请先在 CloudBase 执行 apcal 模板初始化 SQL', 'error');
+      structure = tpl.structure_json.sections;
+      const { data: pool } = await db.from(TBL.questions).select('*').eq('reviewed', true);
+      for (const sec of structure) {
+        const candidates = (pool ?? []).filter(q => {
+          if (q.question_type !== sec.type) return false;
+          if (q.calc_flag !== sec.calc) return false;
+          if (chapter) {
+            const kp = kps.find(k => k.id === q.kp_id);
+            if (!((kp?.chapter ?? '').includes(chapter))) return false;
+          }
+          return true;
+        });
+        candidates.sort(() => Math.random() - 0.5);
+        picks.push(...candidates.slice(0, sec.count).map(q => ({ ...q, _section: sec.label })));
+      }
+      toast(`全真卷抽到 ${picks.length} 题（目标 51 题），不足部分可点 AI 补题`);
+    }
+
+    if (!picks.length) return toast('没有可用题目', 'error');
+    const { data: exam, error } = await db.from(TBL.instances).insert({
+      title, config_json: { mode, structure },
+      duration_minutes: mode === 'custom' ? (Number($('#fMinutes').value) || 60) : (Number($('#oMinutes').value) || 195),
+      created_by: profile.id,
+    }).select().single();
+    if (error) return toast('建卷失败：' + error.message, 'error');
+
+    const rows = picks.map((q, i) => ({
+      exam_instance_id: exam.id, question_id: q.id,
+      section_label: q._section ?? (structure[0]?.label ?? null), order_index: i, points: q.full_score,
+    }));
+    const { error: eqErr } = await db.from(TBL.examQuestions).insert(rows);
+    if (eqErr) return toast('写入题目失败：' + eqErr.message, 'error');
+
+    $('#paperResult').innerHTML = `<div class="hint">已生成试卷「${esc(title)}」，共 ${picks.length} 题。请到「发放试卷」选学生生成链接。</div>`;
+    exams.unshift(exam); renderAssignExams(); renderGradeSelect();
+    switchPanel('assign');
+  }
+
+  // ---------- 发放试卷 ----------
+  function renderAssignExams() {
+    $('#assignExam').innerHTML = exams.map(e => `<option value="${e.id}">${esc(e.title)}（${fmt(e.created_at)}）</option>`).join('');
+  }
+  function renderAssignStudents() {
+    $('#assignStudents').innerHTML = students.length
+      ? students.map(s => `<label class="row" style="cursor:pointer"><input type="checkbox" class="as-stu" value="${s.id}" style="width:auto"> <div class="grow"><div class="title">${esc(s.name)}</div><div class="sub">${esc(s.username ?? '')}</div></div></label>`).join('')
+      : '<div class="empty">请先到「学生名册」添加学生</div>';
+  }
+  // 进入发放面板时刷新学生勾选列表
+  $$('.portal-card').forEach(c => { if (c.dataset.panel === 'assign') c.addEventListener('click', renderAssignStudents); });
+
+  async function assignExam() {
+    const examId = $('#assignExam').value; if (!examId) return toast('请先生成试卷', 'error');
+    const ids = $$('.as-stu:checked').map(x => x.value);
+    if (!ids.length) return toast('请至少选一个学生', 'error');
+    const minutes = Math.max(1, Number($('#assignMinutes').value) || 60);
+    const deadline = new Date(Date.now() + minutes * 60000).toISOString();
+    const rows = ids.map(sid => ({ exam_instance_id: examId, student_id: sid, deadline }));
+    const { data, error } = await db.from(TBL.assignments).insert(rows).select('id,token,student_id,deadline');
+    if (error) return toast('发放失败：' + error.message, 'error');
+    const base = location.origin + location.pathname.replace(/[^/]*$/, '') + 'student.html';
+    $('#assignResult').innerHTML = `<h3>已生成 ${data.length} 条专属链接</h3><div class="list">` + data.map(a => {
+      const s = students.find(x => x.id === a.student_id);
+      const url = `${base}?token=${a.token}`;
+      return `<div class="row"><div class="grow"><div class="title">${esc(s?.name ?? '')}</div><div class="sub" style="word-break:break-all">${esc(url)}</div></div>
+        <button class="copy-link" data-url="${esc(url)}">复制</button></div>`;
+    }).join('') + '</div>';
+    $$('.copy-link').forEach(b => b.onclick = () => {
+      navigator.clipboard.writeText(b.dataset.url).then(() => toast('链接已复制'));
+    });
+  }
+
+  // ---------- 阅卷 ----------
+  async function renderGradeSelect() {
+    const { data } = await db.from(TBL.assignments)
+      .select('id,token,submitted_at,student_id,exam_instance:exam_instances(title)')
+      .not('submitted_at', 'is', null).order('submitted_at', { ascending: false });
+    const opts = (data ?? []).map(a => {
+      const s = students.find(x => x.id === a.student_id);
+      return `<option value="${a.id}">${esc(s?.name ?? '')} · ${esc(a.exam_instance?.title ?? '')} · ${fmt(a.submitted_at)}</option>`;
+    }).join('');
+    $('#gradeAssignment').innerHTML = opts || '<option value="">暂无已提交答卷</option>';
+    renderGradeArea();
+  }
+  async function renderGradeArea() {
+    const id = $('#gradeAssignment').value; const area = $('#gradeArea');
+    if (!id) { area.innerHTML = '<div class="empty">暂无答卷</div>'; return; }
+    const { data: responses } = await db.from(TBL.responses)
+      .select('id,question_id,answer_text,ai_score,ai_comment,final_score,question:questions(question_type,stem_md,answer_md,solution_md,full_score)')
+      .eq('assignment_id', id);
+    const { data: assign } = await db.from(TBL.assignments).select('final_score,status').eq('id', id).single();
+    if (!responses?.length) { area.innerHTML = '<div class="empty">该答卷没有作答记录</div>'; return; }
+    area.innerHTML = `<div class="hint">AI 建议分仅供参考，最终分数以你修改后提交的为准。学情统计只使用最终分。</div>
+      <div class="list">` + responses.map(r => {
+        const q = r.question;
+        return `<div class="question-card">
+          <div class="qhead"><span class="badge">${q.question_type}</span><span class="muted">满分 ${q.full_score}</span></div>
+          <div data-math>${mdToHtml(q.stem_md)}</div>
+          <div class="field" style="margin-top:10px"><label>学生作答</label><div data-math>${mdToHtml(r.answer_text || '(空白)')}</div></div>
+          <details><summary>参考答案 / 得分点</summary><div data-math>${mdToHtml(q.answer_md ?? '无')}</div><div data-math>${mdToHtml(q.solution_md ?? '')}</div></details>
+          <div class="grid-3" style="margin-top:10px">
+            <div class="field"><label>AI 建议分</label><input value="${r.ai_score ?? '—'}" disabled></div>
+            <div class="field"><label>最终得分</label><input class="final-score" type="number" step="0.5" min="0" max="${q.full_score}" value="${r.final_score ?? r.ai_score ?? ''}"></div>
+            <div class="field"><label>评语</label><input value="${esc(r.ai_comment ?? '')}" disabled></div>
+          </div>
+          <button class="save-score" data-id="${r.id}" data-fid="${id}" data-full="${q.full_score}">保存分数</button>
+        </div>`;
+      }).join('') + `</div>
+      <div class="btn-row" style="margin-top:16px"><button id="finalizeBtn" class="primary" ${assign?.status !== 'submitted' && assign?.final_score != null ? 'disabled' : ''}>确认提交成绩并刷新学情</button>
+      <span class="muted">当前总分：${assign?.final_score ?? '未确认'}</span></div>`;
+    $$('.math-block', area).forEach(n => window.AP.renderMath(n.parentElement));
+    $$('.save-score', area).forEach(b => b.onclick = async () => {
+      const val = Number($(`.final-score`, b.closest('.question-card')).value);
+      if (isNaN(val) || val < 0 || val > Number(b.dataset.full)) return toast('分数超出范围', 'error');
+      const { error } = await db.from(TBL.responses).update({
+        final_score: val, graded_by: profile.id, graded_at: new Date().toISOString(),
+      }).eq('id', b.dataset.id);
+      if (error) toast('保存失败：' + error.message, 'error'); else toast('已保存');
+    });
+    $('#finalizeBtn').onclick = async () => {
+      const { data: rows } = await db.from(TBL.responses).select('final_score').eq('assignment_id', id);
+      if (rows.some(r => r.final_score == null)) return toast('还有题目未给分', 'error');
+      const total = rows.reduce((s, r) => s + Number(r.final_score), 0);
+      const { error } = await db.rpc('apcal_refresh_mastery', { p_assignment: id });
+      if (error) return toast('刷新学情失败：' + error.message, 'error');
+      await db.from(TBL.assignments).update({ final_score: total }).eq('id', id);
+      toast('成绩已确认，学情已更新'); renderGradeSelect();
+    };
+  }
+
+  // ---------- 学情 ----------
+  function renderMasteryStudentFilter() {
+    $('#masteryStudent').innerHTML = '<option value="">全部学生</option>' + students.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('');
+  }
+  async function renderMastery() {
+    const sid = $('#masteryStudent').value;
+    let q = db.from(TBL.mastery).select('*,student:apcal_profiles(name),kp:apcal_knowledge_points(name,chapter)');
+    if (sid) q = q.eq('student_id', sid);
+    const { data } = await q.order('last_test_at', { ascending: false });
+    const area = $('#masteryArea');
+    if (!data?.length) { area.innerHTML = '<div class="empty">暂无学情数据，先确认一份成绩</div>'; return; }
+    area.innerHTML = `<table><thead><tr><th>学生</th><th>章节</th><th>知识点</th><th>正确率</th><th>得分率</th><th>题数</th><th>最近测试</th></tr></thead><tbody>` +
+      data.map(m => {
+        const acc = m.total_questions ? Math.round(m.correct_questions / m.total_questions * 100) : 0;
+        const rate = m.full_score ? Math.round(m.earned_score / m.full_score * 100) : 0;
+        const cls = acc < 60 ? 'red' : acc < 80 ? 'amber' : 'green';
+        return `<tr><td>${esc(m.student?.name ?? '')}</td><td>${esc(m.kp?.chapter ?? '')}</td><td>${esc(m.kp?.name ?? '')}</td>
+          <td><span class="badge ${cls}">${acc}%</span></td><td>${rate}%</td><td>${m.total_questions}</td><td>${fmt(m.last_test_at)}</td></tr>`;
+      }).join('') + '</tbody></table>';
+  }
+})();
+
+  </script>
+</body>
+</html>
