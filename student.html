@@ -439,6 +439,19 @@ function renderOptions(d) {
     '<div><b>' + o.label + '</b> ' + mdToHtml(o.text) + '</div>'
   ).join('') + '</div>';
 }
+// MCQ 答案始终以 A/B/C/D 字母呈现（答案表里的文本可带字母，这里统一拆成字母徽标 + 原文）
+function answerLetter(answer) {
+  const m = String(answer ?? '').trim().match(/^\(?([A-Ea-e])(?=[.):]|\s|$)/);
+  return m ? m[1].toUpperCase() : null;
+}
+function renderAnswer(d, answer) {
+  const letter = answerLetter(answer);
+  if ((d?.question_type === 'MCQ' || d?.questionType === 'MCQ') && letter) {
+    const rest = String(answer).replace(/^\(?[A-Ea-e][.):]?\s*/, '').trim();
+    return '<span class="badge green">' + letter + '</span> ' + mdToHtml(rest);
+  }
+  return mdToHtml(answer);
+}
 
 // ---------- 登录（CloudBase Web SDK v3，用户名+密码）----------
 async function getSession() {
@@ -513,7 +526,7 @@ function tickCountdown(deadline, onTimeout) {
 
 // 暴露给页面
 window.AP = {
-  $, $$, esc, fmt, toast, mdToHtml, mountMath, renderMath, parseOptions, renderOptions,
+  $, $$, esc, fmt, toast, mdToHtml, mountMath, renderMath, parseOptions, renderOptions, answerLetter, renderAnswer,
   app, auth, db, TBL, getSession, currentUser, currentProfile, signIn, signOut, callFunction, uploadFile, publicUrl, tickCountdown,
 };
 
