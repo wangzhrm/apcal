@@ -47,6 +47,17 @@
 </header>
 
 <main>
+  <!-- 登录面板 -->
+  <div class="panel" id="loginPanel">
+    <div class="row"><b>登录题库</b><span style="font-size:12px;color:#889">本环境匿名身份无权调用云函数，请使用账号登录</span></div>
+    <div class="row">
+      <input type="text" id="loginUser" placeholder="用户名" value="wangzhrm" />
+      <input type="password" id="loginPass" placeholder="密码" value="ApCalc@2026" />
+      <button class="primary" id="loginBtn" onclick="doLogin()">登录</button>
+      <span id="loginMsg" style="font-size:13px;color:#c33"></span>
+    </div>
+  </div>
+
   <!-- 导入页 -->
   <section id="import">
     <div class="panel">
@@ -121,7 +132,8 @@
 // ===== CloudBase 配置（新版 JS SDK：env + publishable key，均为公开值，不是密钥） =====
 const ENV_ID = 'civil-prawn-d0gflguvzee35fad8';
 const PUBLISHABLE_KEY = 'eyJhbGciOiJSUzI1NiIsImtpZCI6IjZkN2IyMmIyLWI4NjktNDNjNy04NGY0LWY0NTE2MDgxNDRhNSJ9.eyJpc3MiOiJodHRwczovL2NpdmlsLXByYXduLWQwZ2ZsZ3V2emVlMzVmYWQ4LmFwLXNoYW5naGFpLnRjYi1hcGkudGVuY2VudGNsb3VkYXBpLmNvbSIsInN1YiI6ImFub24iLCJhdWQiOiJjaXZpbC1wcmF3bi1kMGdmbGd1dnplZTM1ZmFkOCIsImV4cCI6NDA5ODg1NDQzMywiaWF0IjoxNzk1MTcxMjMzLCJub25jZSI6IlpOYXlDMXJ5VERxTmg1UFpFM0pxN3ciLCJhdF9oYXNoIjoiWk5heUMxcnlURHFOaDVQWkUzSnE3dyIsIm5hbWUiOiJBbm9ueW1vdXMiLCJzY29wZSI6ImFub255bW91cyIsInByb2plY3RfaWQiOiJjaXZpbC1wcmF3bi1kMGdmbGd1dnplZTM1ZmFkOCIsIm1ldGEiOnsicGxhdGZvcm0iOiJQdWJsaXNoYWJsZUtleSJ9LCJyb2xlIjoiYW5vbiIsImlzX2Fub255bW91cyI6dHJ1ZSwiYXBwX21ldGFkYXRhIjp7InByb3ZpZGVyIjoiYW5vbnltb3VzIiwicHJvdmlkZXJzIjpbImFub255bW91cyJdfSwidXNlcl9tZXRhZGF0YSI6eyJuYW1lIjoiQW5vbnltb3VzIn0sInVzZXJfdHlwZSI6IiIsImNsaWVudF90eXBlIjoiY2xpZW50X3VzZXIiLCJpc19zeXN0ZW1fYWRtaW4iOmZhbHNlfQ.udoyytgC9Z6QZjHnz7-v9rtM7K2C6PVYhVX9KgOrx76Q_j4phvYpItbrMc8eAfRiewAzXvyW2heL2U3mTofad8-q10i5R8TyJ6ZsR80qzsTs6CcAk699o3uAhB0E5QTa7GqEDrhlnVtu9Bi9-DroWgMMgV6CXgLCz-d0h1YQq1AReBNe1JNJv7MYMQG08YGmUEqgfgGlKwB-G7YJ5Ya6b3WLEVNLRBAPHOCMa8ExCiy9fAK1oDRyBlLq4ieH7pOaMriPYm7Y7C0XyemeLQ_0E5PDRPg9QNTCenwDG3usKCKV9hZGeiVmTKZHPYFBMgwM-iBlOslXPAjDW3Au8u85Jw';
-const app = window.cloudbase.init({ env: ENV_ID, region: 'ap-shanghai', accessKey: PUBLISHABLE_KEY });
+// detectSessionInUrl 保持登录态；本环境匿名身份无权调用云函数，必须用账号密码登录
+const app = window.cloudbase.init({ env: ENV_ID, region: 'ap-shanghai', accessKey: PUBLISHABLE_KEY, auth: { detectSessionInUrl: true } });
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
 const $ = s => document.querySelector(s);
@@ -170,11 +182,56 @@ async function pool(items, limit, fn) {
   await Promise.all(workers);
 }
 
+async function currentUser() {
+  try {
+    const r = await app.auth.getSession();
+    return (r && r.data && r.data.session && r.data.session.user) || null;
+  } catch (e) { return null; }
+}
+
+async function doLogin() {
+  $('#loginMsg').textContent = '';
+  $('#loginBtn').disabled = true;
+  try {
+    await app.auth.signInWithPassword({
+      username: $('#loginUser').value.trim(),
+      password: $('#loginPass').value,
+    });
+    const u = await currentUser();
+    if (!u) throw new Error('登录态未建立，请检查控制台');
+    await loadData();
+  } catch (e) {
+    $('#loginMsg').textContent = '登录失败：' + (e.message || e);
+  } finally {
+    $('#loginBtn').disabled = false;
+  }
+}
+
 async function init() {
+  setStatus('检查登录态…');
+  const u = await currentUser();
+  if (!u) {
+    // 未登录：显示登录框，同时先用内置目录让页面可用
+    $('#loginPanel').classList.remove('hidden');
+    outline = localOutline();
+    renderOutline();
+    fillChapterSelect($('#chapterSel'));
+    fillChapterSelect($('#libChapter'), { all: true });
+    fillSectionSelect($('#sectionSel'), '');
+    fillSectionSelect($('#libSection'), '', { all: true });
+    onScopeChange();
+    $('#outlineSrc').textContent = '来源：内置目录（登录后从云端同步）';
+    setStatus('未登录');
+    return;
+  }
+  $('#loginPanel').classList.add('hidden');
+  await loadData();
+}
+
+async function loadData() {
   setStatus('连接中…');
   let fromCloud = false;
   try {
-    await app.auth.signInAnonymously();
     const res = await call('getOutline');
     if (res && Array.isArray(res.chapters) && res.chapters.length) {
       outline = res.chapters;
@@ -185,6 +242,7 @@ async function init() {
   }
   if (!outline.length) outline = localOutline();
   const secCount = outline.reduce((n, c) => n + (c.sections ? c.sections.length : 0), 0);
+  $('#loginPanel').classList.add('hidden');
   $('#outlineSrc').textContent = fromCloud ? '来源：CloudBase' : '来源：内置目录（云端不可用时）';
   renderOutline();
   fillChapterSelect($('#chapterSel'));
