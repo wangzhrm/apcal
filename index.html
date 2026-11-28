@@ -210,6 +210,9 @@ tbody tr:hover { background: #fafbff; }
 .math-block { color: var(--ink); }
 .q-fig { display:block; max-width:100%; height:auto; margin:10px 0; border:1px solid var(--line); border-radius:8px; background:#fff; }
 .q-fig:active { cursor:zoom-in; }
+.q-table { border-collapse:collapse; margin:10px 0; font-size:14px; }
+.q-table th, .q-table td { border:1px solid var(--line); padding:6px 12px; text-align:center; }
+.q-table th { background:#f5f5f5; }
 .katex { font-size: 1.02em; }
 
 /* ---------- 题目卡 ---------- */
@@ -475,8 +478,24 @@ function renderMath(el) {
     } catch (_e) { /* 保留原文 */ }
   });
 }
+function normalizeTables(s) {
+  s = s.replace(/\\begin\{tabular\}\{([^}]*)\}([\s\S]*?)\\end\{tabular\}/g, (_m, spec, body) => {
+    const rows = String(body).replace(/\\hline/g, '').split(/\\\\/).map(r => r.trim()).filter(r => r.length);
+    const inner = rows.map(r => r.replace(/\$/g, '').trim()).join(' \\\\ ');
+    return `$$\\begin{array}{${spec.trim()}} ${inner} \\end{array}$$`;
+  });
+  s = s.replace(/(?:^\|[^\n]*\|\s*$\n?)+/gm, block => {
+    const lines = block.trim().split('\n');
+    if (lines.length < 2 || !/^\|[\s:\-|]+\|$/.test(lines[1])) return block;
+    const cells = l => l.split('|').map(c => c.trim()).filter(c => c.length);
+    const head = cells(lines[0]);
+    const body = lines.slice(2).map(cells);
+    return '<table class="q-table"><thead><tr>' + head.map(c => `<th>${c}</th>`).join('') + '</tr></thead><tbody>' + body.map(r => '<tr>' + r.map(c => `<td>${c}</td>`).join('') + '</tr>').join('') + '</tbody></table>';
+  });
+  return s;
+}
 function mdToHtml(text) {
-  let s = esc(text ?? '');
+  let s = normalizeTables(esc(text ?? ''));
   s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_m, alt, url) => `<img class="q-fig" src="${url}" alt="${alt || '题图'}">`);
   s = s.replace(/\$\$([\s\S]+?)\$\$/g, (_m, e) => `<div class="math-block" data-display="1">\\[${e}\\]</div>`);
   s = s.replace(/\$([^$\n]+?)\$/g, (_m, e) => `<span class="math-block" data-display="0">\\(${e}\\)</span>`);
