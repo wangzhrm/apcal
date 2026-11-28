@@ -208,6 +208,8 @@ tbody tr:hover { background: #fafbff; }
 
 /* ---------- 数学渲染 ---------- */
 .math-block { color: var(--ink); }
+.q-fig { display:block; max-width:100%; height:auto; margin:10px 0; border:1px solid var(--line); border-radius:8px; background:#fff; }
+.q-fig:active { cursor:zoom-in; }
 .katex { font-size: 1.02em; }
 
 /* ---------- 题目卡 ---------- */
@@ -475,6 +477,7 @@ function renderMath(el) {
 }
 function mdToHtml(text) {
   let s = esc(text ?? '');
+  s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_m, alt, url) => `<img class="q-fig" src="${url}" alt="${alt || '题图'}">`);
   s = s.replace(/\$\$([\s\S]+?)\$\$/g, (_m, e) => `<div class="math-block" data-display="1">\\[${e}\\]</div>`);
   s = s.replace(/\$([^$\n]+?)\$/g, (_m, e) => `<span class="math-block" data-display="0">\\(${e}\\)</span>`);
   s = s.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
