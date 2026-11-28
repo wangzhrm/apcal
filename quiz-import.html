@@ -61,6 +61,12 @@
   .qcard .qhead{display:flex;gap:9px;align-items:center;margin-bottom:9px;flex-wrap:wrap}
   .qcard .stem{margin-bottom:9px}.qcard .meta{font-size:12px;color:var(--muted);margin-top:8px}
   .q-options{margin:6px 0 10px;padding-left:20px;font-size:13px}.q-options>div{margin:2px 0}
+  .q-answer-picker{padding-left:0}
+  .q-opt-pick{display:flex;gap:9px;align-items:flex-start;padding:6px 10px;border:1px solid transparent;border-radius:8px;cursor:pointer;transition:background .12s,border-color .12s}
+  .q-opt-pick:hover{background:#f8fafc}
+  .q-opt-pick.selected{background:var(--teal-soft);border-color:var(--teal);color:var(--teal)}
+  .q-opt-pick input{margin-top:4px;width:auto;flex:none;accent-color:var(--teal);cursor:pointer}
+  .q-opt-pick b{min-width:28px;font-weight:700}
   .kp-pick{display:inline-flex;align-items:center;gap:6px;background:var(--teal-soft);color:var(--teal);font-size:12px;padding:4px 10px;border-radius:999px;cursor:pointer;user-select:none;margin:0 8px 8px 0;border:1px solid transparent}
   .kp-pick:hover{border-color:var(--teal)}
   .kp-pick input{accent-color:var(--teal);cursor:pointer;margin:0}
@@ -282,8 +288,23 @@
   }
   function mdToHtml(text){let s=normalizeTables(esc(text??''));s=s.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g,(_m,alt,url)=>`<img class="q-fig" src="${url}" alt="${alt||'题图'}">`);s=s.replace(/\$\$([\s\S]+?)\$\$/g,(_m,e)=>`<div class="math-block" data-display="1">\\[${e}\\]</div>`);s=s.replace(/\$([^$\n]+?)\$/g,(_m,e)=>`<span class="math-block" data-display="0">\\(${e}\\)</span>`);s=s.replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>');s=s.replace(/\n/g,'<br>');return s;}
   // MCQ 选项统一补 (A)/(B)/(C)/(D) 字母；I/II/III 陈述留在题干，选项是「I only」这类组合
-  function parseOptions(d){let a=d&&d.options_json;if(typeof a==='string'){try{a=JSON.parse(a);}catch(_e){a=a.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);}}if(!Array.isArray(a))return [];return a.map((o,i)=>{let s=String(o??'').trim();s=s.replace(/^\s*\(([A-Ea-e])\)\s*/,'');s=s.replace(/^\s*([A-Ea-e])[.)]\s+/,'');s=s.replace(/^\s*([A-Ea-e]):\s+/,'');return {label:'('+String.fromCharCode(65+i)+')',text:s.trim()};}).filter(x=>x.text!=='');}
-  function renderOptions(d){const a=parseOptions(d);if(!a.length)return '';return `<div class="q-options">${a.map(o=>`<div><b>${o.label}</b> ${mdToHtml(o.text)}</div>`).join('')}</div>`;}
+  function parseOptions(d){
+    let a=d&&d.options_json;
+    if(typeof a==='string'){try{a=JSON.parse(a);}catch(_e){a=a.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);}}
+    if(a&&!Array.isArray(a)&&typeof a==='object'){a=Object.keys(a).sort().map(k=>a[k]);}
+    if(!Array.isArray(a))return [];
+    return a.map((o,i)=>{let s=String(o??'').trim();s=s.replace(/^\s*\(([A-Ea-e])\)\s*/,'');s=s.replace(/^\s*([A-Ea-e])[.)]\s+/,'');s=s.replace(/^\s*([A-Ea-e]):\s+/,'');const letter=String.fromCharCode(65+i);return {letter,label:'('+letter+')',text:s.trim()};}).filter(x=>x.text!=='');
+  }
+  function answerLetter(answer){const m=String(answer??'').trim().match(/^\(?([A-Ea-e])(?=[.):]|\s|$)/);return m?m[1].toUpperCase():null;}
+  function renderOptions(d,opt={}){
+    const a=parseOptions(d);if(!a.length)return '';
+    if(opt.interactive){
+      const current=answerLetter(opt.answer??d.answer_md);
+      const name='ans-'+String(opt.id||'draft').replace(/[^A-Za-z0-9_-]/g,'');
+      return `<div class="q-options q-answer-picker">${a.map((o,i)=>`<label class="q-opt-pick ${o.letter===current?'selected':''}" data-idx="${i}"><input type="radio" name="${name}" class="q-ans-radio" data-idx="${i}" ${o.letter===current?'checked':''}><b>${o.label}</b><span>${mdToHtml(o.text)}</span></label>`).join('')}</div>`;
+    }
+    return `<div class="q-options">${a.map(o=>`<div><b>${o.label}</b> ${mdToHtml(o.text)}</div>`).join('')}</div>`;
+  }
 
   let profile=null, currentFile=null, paused=false;
   const BATCH=6; // 每批页数
@@ -539,9 +560,9 @@
     const groups={};
     list.forEach(d=>{const key=(d.chapter_hint||'未分类章节')+' › '+(d.kp_hint||'未标注知识点');(groups[key]=groups[key]||[]).push(d);});
     $('#draftList').innerHTML=Object.entries(groups).map(([key,arr])=>`<div class="kp-group"><h3>${esc(key)} <span class="badge amber">${arr.length}</span></h3>${arr.map(d=>`<div class="qcard" data-id="${d.id}">
-      <div class="qhead"><span class="badge ${d.question_type==='MCQ'?'':'green'}">${esc(d.question_type)}</span>${d.answer_md?'<span class="badge green">有答案</span>':'<span class="badge red">缺答案</span>'}${tagBadges(d)}<span class="muted">${esc(d.section_hint||'')} · 难度 ${d.difficulty}</span></div>
+      <div class="qhead"><span class="badge ${d.question_type==='MCQ'?'':'green'}">${esc(d.question_type)}</span>${d.answer_md?'<span class="badge green has-ans-badge">有答案</span>':'<span class="badge red has-ans-badge">缺答案</span>'}${d.question_type==='MCQ'&&answerLetter(d.answer_md)?`<span class="badge green ans-badge">答案 ${esc(answerLetter(d.answer_md))}</span>`:''}${tagBadges(d)}<span class="muted">${esc(d.section_hint||'')} · 难度 ${d.difficulty}</span></div>
       <div class="stem">${mdToHtml(d.stem_md)}</div>
-      ${renderOptions(d)}
+      ${d.question_type==='MCQ'?renderOptions(d,{interactive:true,id:d.id,answer:d.answer_md}):renderOptions(d)}
       <details><summary>查看 / 编辑答案与标签</summary>
         <div class="field"><label>答案</label><textarea class="d-ans">${esc(d.answer_md||'')}</textarea></div>
         <div class="field"><label>解析</label><textarea class="d-sol">${esc(d.solution_md||'')}</textarea></div>
@@ -560,6 +581,27 @@
         is_bc_only:$('.d-bc',card).value==='true',
         tag_reason:'老师手动调整',
       });
+      // 点选项即改正确答案：立即写回草稿表（触发器同步独立答案表），并同步下方输入框
+      if(d.question_type==='MCQ'){
+        $$('.q-ans-radio',card).forEach(radio=>radio.addEventListener('change',async()=>{
+          const o=parseOptions(d)[Number(radio.dataset.idx)];if(!o)return;
+          const answer=`${o.label} ${o.text}`;
+          radio.disabled=true;
+          try{
+            const {error}=await db.from(TBL.drafts).update({answer_md:answer}).eq('id',id);
+            if(error)throw new Error(error.message);
+            d.answer_md=answer;
+            $('.d-ans',card).value=answer;
+            $$('.q-opt-pick',card).forEach((lab,i)=>lab.classList.toggle('selected',i===Number(radio.dataset.idx)));
+            let badge=$('.ans-badge',card);
+            if(!badge){$('.has-ans-badge',card).insertAdjacentHTML('afterend',`<span class="badge green ans-badge">答案 ${esc(o.letter)}</span>`);badge=$('.ans-badge',card);}
+            badge.textContent='答案 '+o.letter;
+            const has=$('.has-ans-badge',card);has.textContent='有答案';has.className='badge green has-ans-badge';
+            toast(`已把正确答案改为 ${o.label}`);
+          }catch(e){toast('更新答案失败：'+e.message,'error');await renderDrafts();}
+          finally{radio.disabled=false;}
+        }));
+      }
       $('.d-save',card).onclick=async()=>{await saveDraft(id,{answer_md:$('.d-ans',card).value||null,solution_md:$('.d-sol',card).value||null,...tagPatch()});await renderDrafts();};
       $('.d-approve',card).onclick=async()=>{
         const patch={answer_md:$('.d-ans',card).value||null,solution_md:$('.d-sol',card).value||null,...tagPatch()};
