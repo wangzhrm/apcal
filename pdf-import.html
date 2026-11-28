@@ -83,14 +83,6 @@
 
     <div class="panel">
       <div class="row">
-        <b>章节目录</b>
-        <span id="outlineSrc" style="font-size:12px;color:#889"></span>
-      </div>
-      <div id="outlineBox" class="outline">加载中…</div>
-    </div>
-
-    <div class="panel">
-      <div class="row">
         <b id="draftCount">待审阅：0 题</b>
         <button class="primary" id="saveBtn" disabled onclick="saveAll()">保存全部到题库</button>
       </div>
@@ -328,7 +320,8 @@ async function loadData(allowRelogin = false) {
   const fromCloud = !!(res && Array.isArray(res.chapters) && res.chapters.length);
   outline = fromCloud ? res.chapters : localOutline();
   const secCount = outline.reduce((n, c) => n + (c.sections ? c.sections.length : 0), 0);
-  $('#outlineSrc').textContent = fromCloud ? '来源：CloudBase' : '来源：内置目录（云端不可用时）';
+  const srcEl = $('#outlineSrc');
+  if (srcEl) srcEl.textContent = fromCloud ? '来源：CloudBase' : '来源：内置目录（云端不可用时）';
   renderOutline();
   fillChapterSelect($('#chapterSel'));
   fillChapterSelect($('#libChapter'), { all: true });
@@ -371,7 +364,9 @@ function onScopeChange() {
 }
 
 function renderOutline() {
-  $('#outlineBox').innerHTML = outline.map(c => `
+  const box = $('#outlineBox');
+  if (!box) return;
+  box.innerHTML = outline.map(c => `
     <div class="ch" onclick="pickChapter('${esc(c.id)}')">第${c.no}章 ${esc(c.title_zh)}<span class="cnt">${(c.sections || []).length} 节</span></div>
     ${(c.sections || []).map(s => `<div class="sec" data-sec="${esc(s.id)}" onclick="pickSection('${esc(c.id)}','${esc(s.id)}')">${s.no} ${esc(s.title_zh)}</div>`).join('')}
   `).join('');
