@@ -60,6 +60,7 @@
   .qcard{background:#fff;border:1px solid var(--line);border-radius:12px;padding:15px;margin-bottom:12px}
   .qcard .qhead{display:flex;gap:9px;align-items:center;margin-bottom:9px;flex-wrap:wrap}
   .qcard .stem{margin-bottom:9px}.qcard .meta{font-size:12px;color:var(--muted);margin-top:8px}
+  .q-options{margin:6px 0 10px;padding-left:20px;font-size:13px}.q-options>div{margin:2px 0}
   .kp-pick{display:inline-flex;align-items:center;gap:6px;background:var(--teal-soft);color:var(--teal);font-size:12px;padding:4px 10px;border-radius:999px;cursor:pointer;user-select:none;margin:0 8px 8px 0;border:1px solid transparent}
   .kp-pick:hover{border-color:var(--teal)}
   .kp-pick input{accent-color:var(--teal);cursor:pointer;margin:0}
@@ -195,6 +196,7 @@
           <div class="btn-row" style="margin-bottom:14px">
             <button id="approveAllBtn" class="green">✓ 批量入库（所有有答案的草稿）</button>
             <button id="aiTagBtn" class="primary">🤖 AI 补全标签</button>
+            <button id="aiRecheckBtn">🤖 AI 复核答案（无解析题）</button>
             <button id="refreshDraftBtn">刷新列表</button>
             <span class="muted" id="draftStat"></span>
           </div>
@@ -279,6 +281,7 @@
     return s;
   }
   function mdToHtml(text){let s=normalizeTables(esc(text??''));s=s.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g,(_m,alt,url)=>`<img class="q-fig" src="${url}" alt="${alt||'题图'}">`);s=s.replace(/\$\$([\s\S]+?)\$\$/g,(_m,e)=>`<div class="math-block" data-display="1">\\[${e}\\]</div>`);s=s.replace(/\$([^$\n]+?)\$/g,(_m,e)=>`<span class="math-block" data-display="0">\\(${e}\\)</span>`);s=s.replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>');s=s.replace(/\n/g,'<br>');return s;}
+  function renderOptions(d){let a=d?.options_json;if(typeof a==='string'){try{a=JSON.parse(a);}catch(_e){a=[];}}if(!Array.isArray(a)||!a.length)return '';return `<div class="q-options">${a.map(o=>`<div>${mdToHtml(String(o))}</div>`).join('')}</div>`;}
 
   let profile=null, currentFile=null, paused=false;
   const BATCH=6; // 每批页数
@@ -483,7 +486,7 @@
   }
   async function renderGenResult(){
     const {data}=await db.from(TBL.drafts).select('*').order('created_at',{ascending:false}).limit(5);
-    $('#genResult').innerHTML='<h3>最近生成的草稿</h3>'+((data||[]).map(d=>`<div class="qcard"><div class="qhead"><span class="badge">${esc(d.question_type)}</span>${tagBadges(d)}<span class="muted">${esc(d.chapter_hint||'')} · ${esc(d.kp_hint||'')}</span></div><div class="stem">${mdToHtml(d.stem_md)}</div></div>`).join('')||'<div class="empty">暂无</div>');
+    $('#genResult').innerHTML='<h3>最近生成的草稿</h3>'+((data||[]).map(d=>`<div class="qcard"><div class="qhead"><span class="badge">${esc(d.question_type)}</span>${tagBadges(d)}<span class="muted">${esc(d.chapter_hint||'')} · ${esc(d.kp_hint||'')}</span></div><div class="stem">${mdToHtml(d.stem_md)}</div>${renderOptions(d)}</div>`).join('')||'<div class="empty">暂无</div>');
     renderMath($('#genResult'));
   }
 
@@ -501,6 +504,16 @@
         await refreshStats();await renderDrafts();
       }catch(e){toast('补全失败：'+e.message,'error');}
       finally{btn.disabled=false;btn.textContent='🤖 AI 补全标签';}
+    };
+    $('#aiRecheckBtn').onclick=async()=>{
+      if(!confirm('用改进后的阅卷提示重新核对所有「无解析」草稿的答案？会逐题调用 AI，可能需要几分钟；老师已手动写解析的题不会被覆盖。'))return;
+      const btn=$('#aiRecheckBtn');btn.disabled=true;btn.textContent='AI 复核中…（请勿关闭页面）';
+      try{
+        const r=await callAI({action:'recheckAnswers',limit:100});
+        toast(`复核完成：检查 ${r.checked||0} 题，更新 ${r.changed||0} 题，失败 ${r.failed||0} 题`);
+        await refreshStats();await renderDrafts();
+      }catch(e){toast('复核失败：'+e.message,'error');}
+      finally{btn.disabled=false;btn.textContent='🤖 AI 复核答案（无解析题）';}
     };
     $('#approveAllBtn').onclick=async()=>{
       if(!confirm('确定把全部有答案的草稿转入正式题库？'))return;
@@ -526,6 +539,7 @@
     $('#draftList').innerHTML=Object.entries(groups).map(([key,arr])=>`<div class="kp-group"><h3>${esc(key)} <span class="badge amber">${arr.length}</span></h3>${arr.map(d=>`<div class="qcard" data-id="${d.id}">
       <div class="qhead"><span class="badge ${d.question_type==='MCQ'?'':'green'}">${esc(d.question_type)}</span>${d.answer_md?'<span class="badge green">有答案</span>':'<span class="badge red">缺答案</span>'}${tagBadges(d)}<span class="muted">${esc(d.section_hint||'')} · 难度 ${d.difficulty}</span></div>
       <div class="stem">${mdToHtml(d.stem_md)}</div>
+      ${renderOptions(d)}
       <details><summary>查看 / 编辑答案与标签</summary>
         <div class="field"><label>答案</label><textarea class="d-ans">${esc(d.answer_md||'')}</textarea></div>
         <div class="field"><label>解析</label><textarea class="d-sol">${esc(d.solution_md||'')}</textarea></div>
@@ -588,7 +602,7 @@
       const questions=!qRes.error?(qRes.data||[]).map(q=>({...q,_where:'正式题库'})):[];
       const list=[...questions,...drafts];
       if(!list.length){body.innerHTML='<div class="empty">该知识点暂无关联题目。</div>';return;}
-      body.innerHTML=`<div class="hint" style="margin-bottom:12px">共 ${list.length} 道关联题目（正式 ${questions.length} · 草稿 ${drafts.length}）：</div>`+list.map((q,i)=>`<div class="modal-q"><div class="qno">第 ${i+1} 题 · ${esc(q.question_type||'')} · ${esc(q._where)}</div><div class="stem">${mdToHtml(q.stem_md)}</div>${q.answer_md?`<div class="ans">答案：${mdToHtml(q.answer_md)}</div>`:''}</div>`).join('');
+      body.innerHTML=`<div class="hint" style="margin-bottom:12px">共 ${list.length} 道关联题目（正式 ${questions.length} · 草稿 ${drafts.length}）：</div>`+list.map((q,i)=>`<div class="modal-q"><div class="qno">第 ${i+1} 题 · ${esc(q.question_type||'')} · ${esc(q._where)}</div><div class="stem">${mdToHtml(q.stem_md)}</div>${renderOptions(q)}${q.answer_md?`<div class="ans">答案：${mdToHtml(q.answer_md)}</div>`:''}</div>`).join('');
       renderMath(body);
     }catch(e){body.innerHTML='<div class="empty">加载失败：'+esc(e.message)+'</div>';}
   }
