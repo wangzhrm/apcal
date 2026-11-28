@@ -117,8 +117,27 @@ function markdownTablesToHtml(text) {
   return out.join('\n');
 }
 
-// 题干/答案/选项的统一显示文本：先转表格，再包裸 LaTeX
+// 题干/答案/选项的统一显示文本：先转表格，再包裸 LaTeX（与 pdf-import.html 完全一致）
 function displayText(text) {
   return wrapBareLatex(markdownTablesToHtml(text));
+}
+
+// 按 [[FIGn]] 占位符就地插图，未使用的图片附在末尾（与 pdf-import.html 一致）
+function displayWithFigures(text, figures = []) {
+  let html = displayText(text);
+  const list = Array.isArray(figures) ? figures : [];
+  const imgHtml = f => `<img src="${esc(f.url)}" alt="figure" style="max-width:420px;border:1px solid var(--line);display:block;margin:8px 0">`;
+  const used = new Set();
+  html = html.replace(/\[\[FIG(\d+)\]\]/g, (_, n) => {
+    const i = Number(n);
+    if (!list[i] || !list[i].url) return '';
+    used.add(i);
+    return imgHtml(list[i]);
+  });
+  const leftover = list.map((f, i) => ({ f, i })).filter(({ f, i }) => f.url && !used.has(i));
+  if (leftover.length) {
+    html += '<div class="figs">' + leftover.map(({ f }) => imgHtml(f)).join('') + '</div>';
+  }
+  return html;
 }
 
