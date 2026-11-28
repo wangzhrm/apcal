@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AP Practice Test · 反馈</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="exam-style.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script src="https://static.cloudbase.net/cloudbase-js-sdk/3.11.2/cloudbase.full.js"></script>
+<script src="exam-lib.js"></script>
+</head>
+<body>
+<div id="loginView" class="intro loginbox">
+  <h2>查看考试反馈</h2>
+  <div class="col">
+    <input type="text" id="user" placeholder="用户名">
+    <input type="password" id="pass" placeholder="密码">
+    <button class="primary" onclick="doLogin()">登录查看</button>
+    <div id="loginMsg" class="small" style="color:var(--red);min-height:18px"></div>
+  </div>
+</div>
+<main id="feedbackView" class="hidden" style="max-width:960px">
+  <div class="panel">
+    <div class="row"><b id="paperTitle">试卷反馈</b><span class="muted small" id="submittedAt"></span></div>
+    <div class="scorebar">
+      <span class="big" id="totalScore">0</span><span id="maxScore">/ 0 分</span><span class="badge ok" id="pct">0%</span>
+    </div>
+  </div>
+  <div id="cards"></div>
+</main>
+<div id="toast" class="toast hidden"></div>
+<script>
+const $ = s => document.querySelector(s);
+const token = new URLSearchParams(location.search).get('t') || '';
+let userToken = '';
+function toast(m) { $('#toast').textContent = m; $('#toast').classList.remove('hidden'); setTimeout(() => $('#toast').classList.add('hidden'), 2500); }
+async function doLogin() {
+  $('#loginMsg').textContent = '';
+  if (!token) { $('#loginMsg').textContent = '链接缺少反馈凭证'; return; }
+  try {
+    const l = await call('studentLogin', { username: $('#user').value.trim(), password: $('#pass').value });
+    userToken = l.token;
+    const d = await call('studentFeedback', { token, userToken });
+    render(d);
+    $('#loginView').classList.add('hidden'); $('#feedbackView').classList.remove('hidden');
+  } catch (e) { $('#loginMsg').textContent = e.message; }
+}
+function render(d) {
+  const total = d.scores.reduce((n, s) => n + Number(s.points), 0);
+  const max = d.scores.reduce((n, s) => n + Number(s.max_points), 0);
+  $('#paperTitle').textContent = d.paper.title + ' · 反馈';
+  $('#submittedAt').textContent = '提交于 ' + fmtTime(d.attempt.submittedAt);
+  $('#totalScore').textContent = total; $('#maxScore').textContent = '/ ' + max + ' 分';
+  $('#pct').textContent = (max ? (total / max * 100).toFixed(1) : '0.0') + '%';
+  $('#cards').innerHTML = d.questions.map((q, i) => {
+    const s = d.scores.find(x => x.questionId === q.id) || { points: 0, maxPoints: 1 };
+    const ok = Number(s.points) + 1e-9 >= Number(s.maxPoints);
+    const ans = d.answers[q.id] || '（空白）';
+    const ch = (q.choices || []).find(c => c.label === String(ans).replace(/[^A-D]/g, '').toUpperCase());
+    const shown = q.type === 'mc' ? (ans + (ch ? '. ' + ch.text : '')) : ans;
+    const figs = (q.figures || []).filter(f => f.url).map(f => `<img src="${esc(f.url)}" alt="figure">`).join('');
+    return `<div class="panel">
+      <div class="row">
+        <b>第 ${i + 1} 题</b>
+        <span class="badge ${ok ? 'ok' : 'bad'}">${ok ? '正确' : '错误'}</span>
+        <span class="badge ${q.type === 'mc' ? 'mc' : 'frq'}">${q.type === 'mc' ? 'MCQ' : 'FRQ'}</span>
+        <span class="badge">${s.points} / ${s.maxPoints} 分</span>
+      </div>
+      <div class="rendered">${displayText(q.stem)}</div>
+      ${figs ? `<div class="figs">${figs}</div>` : ''}
+      <div class="small"><b>你的答案：</b><span class="rendered" style="display:inline-block;padding:4px 8px">${displayText(shown)}</span></div>
+      <div class="small"><b>正确答案：</b><span class="rendered" style="display:inline-block;padding:4px 8px">${displayText(q.type === 'mc' ? (s.correctAnswer || '—') : '见参考答案')}</span></div>
+      ${q.type === 'frq' && s.feedback ? `<div class="small muted" style="margin-top:6px">老师点评：${esc(s.feedback)}</div>` : ''}
+    </div>`;
+  }).join('');
+  document.querySelectorAll('#cards .rendered').forEach(el => { if (window.renderMath) renderMath(el); });
+}
+</script>
+</body>
+</html>
