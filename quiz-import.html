@@ -121,13 +121,14 @@
         <div class="tab active" data-tab="pdf">① PDF 导入题库</div>
         <div class="tab" data-tab="gen">② AI 生成题目</div>
         <div class="tab" data-tab="drafts">③ 草稿校验入库</div>
-        <div class="tab" data-tab="kp">④ 知识点目录</div>
+        <div class="tab" data-tab="catalog">④ 章节 / 节归类</div>
+        <div class="tab" data-tab="kp">⑤ 知识点目录</div>
       </div>
 
       <!-- PDF 导入 -->
       <section class="panel active" id="tab-pdf">
         <div class="workspace">
-          <div class="info"><b>工作原理：</b>整本 PDF 逐页渲染成图片，每 6 页为一批交给千问 AI 识别题目，AI 自动判断章节 / 小节 / 知识点并建档，无答案的题自动生成答案，并自动判定 <b>BC 专属</b> 与 <b>Section I-A / I-B / II-A / II-B</b> 考试分区标签。结果先进「草稿」供你校验。几百页也能处理，中途可暂停、刷新后可续传。</div>
+          <div class="info"><b>工作原理：</b>可选择导入整个课程、某一章或某一节。PDF 逐页渲染成图片，每 6 页为一批交给千问 AI 识别题目；无答案的题自动生成答案，并自动判定 <b>BC 专属</b> 与 <b>Section I-A / I-B / II-A / II-B</b> 考试分区标签。<b>导入阶段不生成知识点</b>：先按章 / 节落库，再在「章节 / 节归类」里分节、按节识别知识点。结果先进「草稿」供你校验，支持暂停与续传。</div>
           <div class="grid-4" style="margin-bottom:16px">
             <div class="stat"><div class="n" id="sKp">0</div><div class="l">知识点</div></div>
             <div class="stat"><div class="n" id="sDraft">0</div><div class="l">待校验草稿</div></div>
@@ -145,18 +146,15 @@
 
           <div id="pdfControls" style="display:none;margin-top:16px">
             <div class="grid-3">
-              <div class="field"><label>章节提示（可选，帮助 AI 归类）</label><input id="pdfChapter" placeholder="如：Chapter 5 Integration"></div>
-              <div class="field"><label>小节提示（可选）</label><input id="pdfSection" placeholder="如：5.1 Antiderivatives"></div>
+              <div class="field"><label>导入范围 · 章</label><select id="pdfChapterId"><option value="">整个课程</option></select></div>
+              <div class="field"><label>导入范围 · 节</label><select id="pdfSectionId"><option value="">整个课程</option></select></div>
               <div class="field"><label>渲染清晰度</label><select id="pdfScale"><option value="1.4">标准（推荐，省时）</option><option value="1.7">较高（公式更清晰）</option><option value="2">高清（慢，占空间）</option></select></div>
             </div>
-            <div style="background:var(--blue-soft);border:1px solid var(--blue);border-radius:10px;padding:11px 13px;margin-bottom:12px">
-              <label style="display:flex;align-items:flex-start;gap:9px;cursor:pointer;font-size:13px">
-                <input type="checkbox" id="allowNewKp" style="margin-top:3px;accent-color:var(--blue)">
-                <span><strong>允许 AI 总结新的知识点</strong><br><span class="muted" style="font-size:12px">不勾选（推荐）：题目优先归入已有知识点，实在放不进去才新建，避免知识点碎片化。勾选：AI 可自由创建新知识点。</span></span>
-              </label>
+            <div style="background:var(--blue-soft);border:1px solid var(--blue);border-radius:10px;padding:11px 13px;margin-bottom:12px;font-size:13px">
+              <strong>导入阶段不再自动总结知识点。</strong><span class="muted">章 / 节从上方目录选择；整课程导入后，可到「章节 / 节归类」把题分到某章某节，再在该节内识别知识点。题干、选项、答案、图片、BC / 考试分区标签的识别要求保持不变。</span>
             </div>
             <div class="btn-row" style="margin-bottom:12px">
-              <button id="startBtn" class="primary">▶ 开始全书导入</button>
+              <button id="startBtn" class="primary">▶ 开始导入</button>
               <button id="pauseBtn" disabled>⏸ 暂停</button>
               <button id="resumeBtn" disabled>▶ 续传</button>
               <button id="resetBtn" class="danger">清除本次进度</button>
@@ -210,6 +208,25 @@
         </div>
       </section>
 
+      <!-- 章节 / 节归类 -->
+      <section class="panel" id="tab-catalog">
+        <div class="workspace">
+          <div class="info"><b>流程：</b>整课程导入的题先在这里用 AI 或手动分到某一章 / 节；选中某节即可列出该节全部题目；再用 AI 识别本节知识点并分配，或逐题手动选知识点。指定章 / 节导入的题会自动落到对应节。</div>
+          <div class="grid-3" style="margin-bottom:12px">
+            <div class="field"><label>章</label><select id="catChapter"><option value="">选择章</option></select></div>
+            <div class="field"><label>节</label><select id="catSection"><option value="">选择节</option></select></div>
+            <div class="field"><label>题目来源</label><select id="catSource"><option value="both">草稿 + 正式题</option><option value="drafts">仅草稿</option><option value="questions">仅正式题</option></select></div>
+          </div>
+          <div class="btn-row" style="margin-bottom:12px">
+            <button id="catListBtn" class="primary">列出本节题目</button>
+            <button id="catAiSectionBtn" class="green">AI 识别本节知识点并分配</button>
+            <button id="catAiClassifyBtn">AI 归类未分节题目</button>
+          </div>
+          <div class="hint" id="catHint" style="margin-bottom:12px">选择章和节后点击「列出本节题目」。</div>
+          <div id="catList"></div>
+        </div>
+      </section>
+
       <!-- 知识点目录 -->
       <section class="panel" id="tab-kp">
         <div class="workspace">
@@ -252,7 +269,45 @@
   const app = window.cloudbase.init({ env: CFG.ENV_ID, region: CFG.REGION, accessKey: CFG.PUBLISHABLE_KEY, auth: { detectSessionInUrl: true } });
   const auth = app.auth;
   const db = app.rdb();
-  const TBL = { profiles:'apcal_profiles', kp:'apcal_knowledge_points', drafts:'apcal_question_drafts', questions:'apcal_questions' };
+  const TBL = { profiles:'apcal_profiles', kp:'apcal_knowledge_points', drafts:'apcal_question_drafts', questions:'apcal_questions', chapters:'apcal_chapters', sections:'apcal_sections' };
+  let catalog = { chapters:[], sections:[] };
+  async function loadCatalog(){
+    const [c,s]=await Promise.all([db.from(TBL.chapters).select('*'),db.from(TBL.sections).select('*')]);
+    catalog.chapters=c.data||[];catalog.sections=s.data||[];
+    catalog.sections.sort((a,b)=>{const x=a.section_no.split('.').map(Number),y=b.section_no.split('.').map(Number);return (x[0]-y[0])||(x[1]-y[1]);});
+    fillCatalogSelects();
+    return catalog;
+  }
+  function chapterById(id){return catalog.chapters.find(c=>c.id===id)||null;}
+  function sectionById(id){return catalog.sections.find(s=>s.id===id)||null;}
+  function sectionsOf(chapterId){return chapterId?catalog.sections.filter(s=>s.chapter_id===chapterId):[];}
+  function chapterText(c){return c?`Chapter ${c.chapter_no}: ${c.name_en}（${c.name_zh}）`:'未分章';}
+  function sectionText(s){return s?`${s.section_no} ${s.name_zh}（${s.name_en}）`:'未分节';}
+  function chapterOptions(selected,withEmpty=true){return (withEmpty?'<option value="">未分章</option>':'')+catalog.chapters.map(c=>`<option value="${c.id}"${selected===c.id?' selected':''}>${esc(chapterText(c))}</option>`).join('');}
+  function sectionOptionsByChapter(chapterId,selected,withEmpty=true){
+    const list=sectionsOf(chapterId);
+    return (withEmpty?'<option value="">未分节 / 整章</option>':'')+list.map(s=>`<option value="${s.id}"${selected===s.id?' selected':''}>${esc(sectionText(s))}</option>`).join('');
+  }
+  function allSectionOptions(selected,withEmpty=true){
+    return (withEmpty?'<option value="">未分节</option>':'')+catalog.chapters.map(c=>`<optgroup label="${esc(chapterText(c))}">${sectionsOf(c.id).map(s=>`<option value="${s.id}"${selected===s.id?' selected':''}>${esc(sectionText(s))}</option>`).join('')}</optgroup>`).join('');
+  }
+  function fillCatalogSelects(){
+    const chapterHtml=catalog.chapters.map(c=>`<option value="${c.id}">${esc(chapterText(c))}</option>`).join('');
+    [['#pdfChapterId','<option value="">整个课程</option>'],['#catChapter','<option value="">选择章</option>']].forEach(([sel,first])=>{
+      const el=$(sel);if(el)el.innerHTML=first+chapterHtml;
+    });
+    fillPdfSections();fillCatSections();
+  }
+  function fillPdfSections(){
+    const el=$('#pdfSectionId');if(!el)return;
+    const cid=$('#pdfChapterId')?.value||'';
+    el.innerHTML=cid?'<option value="">整章（所有节）</option>'+sectionsOf(cid).map(s=>`<option value="${s.id}">${esc(sectionText(s))}</option>`).join(''):'<option value="">整个课程</option>';
+  }
+  function fillCatSections(){
+    const el=$('#catSection');if(!el)return;
+    const cid=$('#catChapter')?.value||'';
+    el.innerHTML='<option value="">选择节</option>'+sectionsOf(cid).map(s=>`<option value="${s.id}">${esc(sectionText(s))}</option>`).join('');
+  }
 
   const $ = (s, r=document) => r.querySelector(s);
   const $$ = (s, r=document) => Array.from(r.querySelectorAll(s));
@@ -319,11 +374,11 @@
 
   // ========== 启动 ==========
   document.addEventListener('DOMContentLoaded', async ()=>{
-    bindLogin();bindTabs();bindPdf();bindGen();bindDrafts();bindKp();
+    bindLogin();bindTabs();bindPdf();bindGen();bindDrafts();bindKp();bindCatalog();
     profile=await currentProfile();
     if(!profile){showLogin();return;}
     if(profile.role!=='teacher'){showLogin();toast('本页仅限老师账号','error');return;}
-    showApp();await refreshStats();
+    showApp();await loadCatalog();await refreshStats();
   });
   function showLogin(){$('#loginView').style.display='block';$('#appView').style.display='none';}
   function showApp(){$('#loginView').style.display='none';$('#appView').style.display='block';$('#whoami').textContent=profile.name;}
@@ -337,7 +392,7 @@
     $('#logoutBtn').onclick=async()=>{await auth.signOut();location.reload();};
   }
   function bindTabs(){
-    $$('.tab').forEach(t=>t.onclick=()=>{$$('.tab').forEach(x=>x.classList.toggle('active',x===t));$$('.panel').forEach(p=>p.classList.toggle('active',p.id==='tab-'+t.dataset.tab));if(t.dataset.tab==='drafts')renderDrafts();if(t.dataset.tab==='kp')renderKp();});
+    $$('.tab').forEach(t=>t.onclick=()=>{$$('.tab').forEach(x=>x.classList.toggle('active',x===t));$$('.panel').forEach(p=>p.classList.toggle('active',p.id==='tab-'+t.dataset.tab));if(t.dataset.tab==='drafts')renderDrafts();if(t.dataset.tab==='catalog')renderCatQuestions();if(t.dataset.tab==='kp')renderKp();});
   }
 
   // ========== 统计 ==========
@@ -358,6 +413,7 @@
     dz.ondragleave=()=>dz.style.borderColor='';
     dz.ondrop=e=>{e.preventDefault();dz.style.borderColor='';if(e.dataTransfer.files[0])setFile(e.dataTransfer.files[0]);};
     fi.onchange=()=>{if(fi.files[0])setFile(fi.files[0]);};
+    $('#pdfChapterId').onchange=fillPdfSections;
     $('#startBtn').onclick=()=>runImport(false);
     $('#resumeBtn').onclick=()=>runImport(true);
     $('#pauseBtn').onclick=()=>{paused=true;logLine('已请求暂停，将在当前批次完成后停止','warn');};
@@ -370,7 +426,7 @@
     $('#fileInfo').textContent=`已选择：${f.name} · ${(f.size/1024/1024).toFixed(1)} MB`;
     $('#pdfControls').style.display='block';
     const p=loadProgress();
-    if(p&&p.fileKey===fileKey(f)){logLine(`检测到上次进度：已处理到第 ${p.nextPage-1} 页，可点「续传」继续`,'warn');$('#resumeBtn').disabled=false;if(typeof p.allowNewKp==='boolean')$('#allowNewKp').checked=p.allowNewKp;}
+    if(p&&p.fileKey===fileKey(f)){logLine(`检测到上次进度：已处理到第 ${p.nextPage-1} 页，可点「续传」继续`,'warn');$('#resumeBtn').disabled=false;if(p.chapterId){$('#pdfChapterId').value=p.chapterId;fillPdfSections();}if(p.sectionId)$('#pdfSectionId').value=p.sectionId;}
   }
   function fileKey(f){return f.name+'_'+f.size;}
   function loadProgress(){try{return JSON.parse(localStorage.getItem(LS_KEY));}catch(_){return null;}}
@@ -394,7 +450,8 @@
       let nextPage=(p&&p.fileKey===fileKey(currentFile)&&p.nextPage>1)?p.nextPage:1;
       let totalExtracted=resume&&p?(p.extracted||0):0;
       const scale=Number($('#pdfScale').value);
-      const chapterHint=$('#pdfChapter').value.trim(),sectionHint=$('#pdfSection').value.trim();
+      const chapterId=$('#pdfChapterId').value||null,sectionId=$('#pdfSectionId').value||null;
+      logLine(`导入范围：${sectionId?sectionText(sectionById(sectionId)):chapterId?chapterText(chapterById(chapterId)):'整个课程（后续再分节）'}`);
       for(let from=nextPage;from<=total;from+=BATCH){
         if(paused){logLine('已暂停','warn');break;}
         const to=Math.min(from+BATCH-1,total);
@@ -405,7 +462,7 @@
           let result=null,lastErr=null;
           for(let attempt=1;attempt<=3;attempt++){
             try{
-              result=await callAI({action:'parseBatch',imageUrls:urls,sourcePdfPath:`imports/${Date.now()}.pdf`,chapterHint,sectionHint,pageFrom:from,pageTo:to,allowNewKp:$('#allowNewKp').checked});
+              result=await callAI({action:'parseBatch',imageUrls:urls,sourcePdfPath:`imports/${Date.now()}.pdf`,chapterId,sectionId,pageFrom:from,pageTo:to});
               break;
             }catch(e){lastErr=e;logLine(`第 ${from}–${to} 页第 ${attempt} 次尝试失败：${e.message}`,'warn');if(attempt<3)await new Promise(r=>setTimeout(r,1500));}
           }
@@ -413,12 +470,12 @@
           if(result.error)throw new Error(result.error);
           totalExtracted+=result.extracted||0;
           nextPage=to+1;
-          saveProgress({nextPage,extracted:totalExtracted,total,allowNewKp:$('#allowNewKp').checked});
+          saveProgress({nextPage,extracted:totalExtracted,total,chapterId,sectionId});
           const pct=Math.round(nextPage/total*100);
           $('#progBar').style.width=pct+'%';
           $('#progText').textContent=`已处理 ${Math.min(nextPage-1,total)} / ${total} 页 · 累计提取 ${totalExtracted} 题`;
           $('#sBatch').textContent=`${from}–${to}`;
-          logLine(`✓ 第 ${from}–${to} 页完成：提取 ${result.extracted||0} 题，AI 补答案 ${result.aiAnswered||0} 题，标签 ${result.taggedCount||0} 题，知识点复用 ${result.reusedKp||0} / 新建 ${result.newKp||0}${result.allowNewKp===false?'（严格复用模式）':''}；章节：${(result.chapters||[]).join('、')||'—'}`,'ok');
+          logLine(`✓ 第 ${from}–${to} 页完成：提取 ${result.extracted||0} 题，AI 补答案 ${result.aiAnswered||0} 题，标签 ${result.taggedCount||0} 题；范围：${result.sectionLabel||result.chapterLabel||(result.chapters||[]).join('、')||'整个课程'}（本阶段不建知识点）`,'ok');
           if((result.figureTasks||[]).length){
             logLine(`检测到 ${result.figureTasks.length} 处图形，正在自动裁剪并回填…`);
             const done=await cropAndAttach(result.figureTasks,canvases);
@@ -428,7 +485,7 @@
           await refreshStats();
         }catch(e){
           logLine(`✗ 第 ${from}–${to} 页最终失败：${e.message}（下次续传会从此页重试）`,'err');
-          saveProgress({nextPage:from,extracted:totalExtracted,total,allowNewKp:$('#allowNewKp').checked});
+          saveProgress({nextPage:from,extracted:totalExtracted,total,chapterId,sectionId});
           break;
         }
       }
@@ -558,7 +615,7 @@
     if(!list.length){$('#draftList').innerHTML='<div class="empty">该筛选条件下没有待校验草稿。先去「PDF 导入」或「AI 生成」。</div>';return;}
     // 按知识点分组
     const groups={};
-    list.forEach(d=>{const key=(d.chapter_hint||'未分类章节')+' › '+(d.kp_hint||'未标注知识点');(groups[key]=groups[key]||[]).push(d);});
+    list.forEach(d=>{const key=d.section_id?sectionText(sectionById(d.section_id)):(d.section_hint||d.chapter_hint||'未分节');(groups[key]=groups[key]||[]).push(d);});
     $('#draftList').innerHTML=Object.entries(groups).map(([key,arr])=>`<div class="kp-group"><h3>${esc(key)} <span class="badge amber">${arr.length}</span></h3>${arr.map(d=>`<div class="qcard" data-id="${d.id}">
       <div class="qhead"><span class="badge ${d.question_type==='MCQ'?'':'green'}">${esc(d.question_type)}</span>${d.answer_md?'<span class="badge green has-ans-badge">有答案</span>':'<span class="badge red has-ans-badge">缺答案</span>'}${d.question_type==='MCQ'&&answerLetter(d.answer_md)?`<span class="badge green ans-badge">答案 ${esc(answerLetter(d.answer_md))}</span>`:''}${tagBadges(d)}<span class="muted">${esc(d.section_hint||'')} · 难度 ${d.difficulty}</span></div>
       <div class="stem">${mdToHtml(d.stem_md)}</div>
@@ -569,6 +626,10 @@
         <div class="grid-2">
           <div class="field"><label>考试分区</label><select class="d-section">${sectionOptions(d.exam_section)}</select></div>
           <div class="field"><label>BC 专属</label><select class="d-bc"><option value="false"${!d.is_bc_only?' selected':''}>否（AB 也考）</option><option value="true"${d.is_bc_only?' selected':''}>是（BC 专属）</option></select></div>
+        </div>
+        <div class="grid-2">
+          <div class="field"><label>教材章</label><select class="d-cat-chapter">${chapterOptions(d.chapter_id)}</select></div>
+          <div class="field"><label>教材节</label><select class="d-cat-section">${sectionOptionsByChapter(d.chapter_id,d.section_id)}</select></div>
         </div>
         <div class="btn-row" style="margin-top:8px"><button class="d-save">保存</button><button class="d-approve green">保存并入库</button><button class="d-reject danger">拒绝</button></div>
       </details>
@@ -581,6 +642,21 @@
         is_bc_only:$('.d-bc',card).value==='true',
         tag_reason:'老师手动调整',
       });
+      // 手动改教材章 / 节：立即写回，整课程导入的题可在这里逐题归类
+      $('.d-cat-chapter',card).onchange=async()=>{
+        const cid=$('.d-cat-chapter',card).value||null;
+        $('.d-cat-section',card).innerHTML=sectionOptionsByChapter(cid,null);
+        const {error}=await db.from(TBL.drafts).update({chapter_id:cid,section_id:null,chapter_hint:cid?chapterText(chapterById(cid)):null,section_hint:null}).eq('id',id);
+        if(error){toast('改章失败：'+error.message,'error');return;}
+        d.chapter_id=cid;d.section_id=null;toast('已改章，请继续选节');
+      };
+      $('.d-cat-section',card).onchange=async()=>{
+        const sid=$('.d-cat-section',card).value||null,s=sectionById(sid);
+        const patch=s?{chapter_id:s.chapter_id,section_id:s.id,chapter_hint:chapterText(chapterById(s.chapter_id)),section_hint:sectionText(s)}:{section_id:null,section_hint:null};
+        const {error}=await db.from(TBL.drafts).update(patch).eq('id',id);
+        if(error){toast('改节失败：'+error.message,'error');return;}
+        d.section_id=sid;d.chapter_id=s?.chapter_id||null;toast(s?`已改到 ${sectionText(s)}`:'已取消分节');
+      };
       // 点选项即改正确答案：立即写回草稿表（触发器同步独立答案表），并同步下方输入框
       if(d.question_type==='MCQ'){
         $$('.q-ans-radio',card).forEach(radio=>radio.addEventListener('change',async()=>{
@@ -611,6 +687,75 @@
     });
   }
   async function saveDraft(id,patch){const {error}=await db.from(TBL.drafts).update(patch).eq('id',id);if(error)toast('保存失败：'+error.message,'error');else toast('已保存');}
+
+  // ========== 章节 / 节归类 ==========
+  function bindCatalog(){
+    $('#catChapter').onchange=()=>{$('#catSection').value='';fillCatSections();};
+    $('#catListBtn').onclick=renderCatQuestions;
+    $('#catAiSectionBtn').onclick=aiSectionKp;
+    $('#catAiClassifyBtn').onclick=aiClassifyUnsorted;
+  }
+  async function renderCatQuestions(){
+    const sid=$('#catSection').value,box=$('#catList'),hint=$('#catHint');
+    if(!sid){box.innerHTML='';hint.textContent='请先在上方选择章和节。';return;}
+    const sec=sectionById(sid),ch=chapterById(sec?.chapter_id);
+    hint.textContent=`当前：${chapterText(ch)} / ${sectionText(sec)}`;
+    const source=$('#catSource').value;
+    const tables=source==='drafts'?[[TBL.drafts,'草稿']]:source==='questions'?[[TBL.questions,'正式题']]:[[TBL.drafts,'草稿'],[TBL.questions,'正式题']];
+    const kpRes=await db.from(TBL.kp).select('id,name,chapter_id,section_id').eq('section_id',sid);
+    const kps=kpRes.data||[];
+    let all=[];
+    for(const [table,where] of tables){
+      const {data,error}=await db.from(table).select('id,question_type,stem_md,options_json,answer_md,kp_id,kp_hint,chapter_id,section_id,status').eq('section_id',sid).order('created_at',{ascending:false}).limit(200);
+      if(error){toast('读取题目失败：'+error.message,'error');return;}
+      (data||[]).forEach(q=>all.push({...q,_table:table,_where:where}));
+    }
+    if(!all.length){box.innerHTML='<div class="empty">本节还没有题目。整课程导入的题可先点「AI 归类未分节题目」。</div>';return;}
+    box.innerHTML=all.map((q,i)=>`<div class="qcard" data-table="${q._table}" data-id="${q.id}">
+      <div class="qhead"><span class="badge">第 ${i+1} 题 · ${esc(q._where)} · ${esc(q.question_type)}</span><span class="muted">${esc(q.status||'正式题')}</span>${answerLetter(q.answer_md)?`<span class="badge green">答案 ${esc(answerLetter(q.answer_md))}</span>`:''}</div>
+      <div class="stem">${mdToHtml(q.stem_md)}</div>
+      ${renderOptions(q)}
+      <div class="grid-2">
+        <div class="field"><label>所属节</label><select class="cat-move-section">${allSectionOptions(q.section_id)}</select></div>
+        <div class="field"><label>知识点（本节）</label><select class="cat-kp"><option value="">未分配</option>${kps.map(k=>`<option value="${k.id}"${q.kp_id===k.id?' selected':''}>${esc(k.name)}</option>`).join('')}</select></div>
+      </div>
+    </div>`).join('');
+    renderMath(box);
+    $$('.cat-move-section',box).forEach(sel=>sel.onchange=async()=>{
+      const card=sel.closest('.qcard'),table=card.dataset.table,id=card.dataset.id,s=sectionById(sel.value);
+      const patch=s?{section_id:s.id,chapter_id:s.chapter_id,section_hint:sectionText(s),chapter_hint:chapterText(chapterById(s.chapter_id))}:{section_id:null,chapter_id:null,section_hint:null,chapter_hint:null};
+      const {error}=await db.from(table).update(patch).eq('id',id);
+      if(error){toast('改节失败：'+error.message,'error');return;}
+      toast('已改节');await renderCatQuestions();
+    });
+    $$('.cat-kp',box).forEach(sel=>sel.onchange=async()=>{
+      const card=sel.closest('.qcard'),table=card.dataset.table,id=card.dataset.id,k=kps.find(x=>x.id===sel.value);
+      const {error}=await db.from(table).update({kp_id:k?.id||null,kp_hint:k?.name||null}).eq('id',id);
+      if(error){toast('分配知识点失败：'+error.message,'error');return;}
+      toast(k?`已分配到「${k.name}」`:'已取消知识点');
+    });
+  }
+  async function aiSectionKp(){
+    const sid=$('#catSection').value;
+    if(!sid){toast('请先选择节','error');return;}
+    const btn=$('#catAiSectionBtn');btn.disabled=true;btn.textContent='识别中…';
+    try{
+      const r=await callAI({action:'sectionKp',sectionId:sid,source:$('#catSource').value});
+      toast(`本节识别 ${r.kpCount||0} 个知识点，分配 ${r.assigned||0}/${r.total||0} 题`);
+      await renderCatQuestions();await refreshStats();
+    }catch(e){toast('AI 识别失败：'+e.message,'error');}
+    finally{btn.disabled=false;btn.textContent='AI 识别本节知识点并分配';}
+  }
+  async function aiClassifyUnsorted(){
+    if(!confirm('把尚未分节的题目用 AI 归入教材章节？（每次最多 30 题，可重复点击）'))return;
+    const btn=$('#catAiClassifyBtn');btn.disabled=true;btn.textContent='归类开始…';
+    try{
+      const r=await callAI({action:'autoClassify',target:$('#catSource').value==='questions'?'questions':'drafts',limit:30});
+      toast(`已归类 ${r.classified||0}/${r.total||0} 题`);
+      await renderCatQuestions();
+    }catch(e){toast('AI 归类失败：'+e.message,'error');}
+    finally{btn.disabled=false;btn.textContent='AI 归类未分节题目';}
+  }
 
   // ========== 知识点目录 ==========
   function bindKp(){
