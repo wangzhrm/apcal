@@ -1,0 +1,124 @@
+// AP Calculus 考试系统页面公共库（CloudBase 新 SDK + 自动登录 + 渲染）
+const ENV_ID = 'civil-prawn-d0gflguvzee35fad8';
+const PUBLISHABLE_KEY = 'eyJhbGciOiJSUzI1NiIsImtpZCI6IjZkN2IyMmIyLWI4NjktNDNjNy04NGY0LWY0NTE2MDgxNDRhNSJ9.eyJpc3MiOiJodHRwczovL2NpdmlsLXByYXduLWQwZ2ZsZ3V2emVlMzVmYWQ4LmFwLXNoYW5naGFpLnRjYi1hcGkudGVuY2VudGNsb3VkYXBpLmNvbSIsInN1YiI6ImFub24iLCJhdWQiOiJjaXZpbC1wcmF3bi1kMGdmbGd1dnplZTM1ZmFkOCIsImV4cCI6NDA5ODg1NDQzMywiaWF0IjoxNzk1MTcxMjMzLCJub25jZSI6IlpOYXlDMXJ5VERxTmg1UFpFM0pxN3ciLCJhdF9oYXNoIjoiWk5heUMxcnlURHFOaDVQWkUzSnE3dyIsIm5hbWUiOiJBbm9ueW1vdXMiLCJzY29wZSI6ImFub255bW91cyIsInByb2plY3RfaWQiOiJjaXZpbC1wcmF3bi1kMGdmbGd1dnplZTM1ZmFkOCIsIm1ldGEiOnsicGxhdGZvcm0iOiJQdWJsaXNoYWJsZUtleSJ9LCJyb2xlIjoiYW5vbiIsImlzX2Fub255bW91cyI6dHJ1ZSwiYXBwX21ldGFkYXRhIjp7InByb3ZpZGVyIjoiYW5vbnltb3VzIiwicHJvdmlkZXJzIjpbImFub255bW91cyJdfSwidXNlcl9tZXRhZGF0YSI6eyJuYW1lIjoiQW5vbnltb3VzIn0sInVzZXJfdHlwZSI6IiIsImNsaWVudF90eXBlIjoiY2xpZW50X3VzZXIiLCJpc19zeXN0ZW1fYWRtaW4iOmZhbHNlfQ.udoyytgC9Z6QZjHnz7-v9rtM7K2C6PVYhVX9KgOrx76Q_j4phvYpItbrMc8eAfRiewAzXvyW2heL2U3mTofad8-q10i5R8TyJ6ZsR80qzsTs6CcAk699o3uAhB0E5QTa7GqEDrhlnVtu9Bi9-DroWgMMgV6CXgLCz-d0h1YQq1AReBNe1JNJv7MYMQG08YGmUEqgfgGlKwB-G7YJ5Ya6b3WLEVNLRBAPHOCMa8ExCiy9fAK1oDRyBlLq4ieH7pOaMriPYm7Y7C0XyemeLQ_0E5PDRPg9QNTCenwDG3usKCKV9hZGeiVmTKZHPYFBMgwM-iBlOslXPAjDW3Au8u85Jw';
+const LOGIN_USER = 'wangzhrm';
+const LOGIN_PASS = 'ApCalc@2026';
+const app = window.cloudbase.init({
+  env: ENV_ID,
+  region: 'ap-shanghai',
+  accessKey: PUBLISHABLE_KEY,
+  auth: { detectSessionInUrl: true },
+});
+let _ready = false;
+async function ensureLogin() {
+  if (_ready) return true;
+  try { await app.auth.signOut(); } catch (_) {}
+  for (let i = 0; i < 2; i++) {
+    try {
+      await app.auth.signInWithPassword({ username: LOGIN_USER, password: LOGIN_PASS });
+      _ready = true;
+      return true;
+    } catch (_) {}
+  }
+  throw new Error('无法连接题库服务，请刷新重试');
+}
+async function call(action, payload = {}) {
+  await ensureLogin();
+  let res;
+  try {
+    res = await app.callFunction({ name: 'examSystem', data: { action, ...payload } });
+  } catch (e) {
+    const code = String((e && (e.code || e.name)) || '');
+    if (/EXCEED_AUTHORITY|403|权限/i.test(code + ' ' + (e.message || ''))) {
+      _ready = false;
+      await ensureLogin();
+      res = await app.callFunction({ name: 'examSystem', data: { action, ...payload } });
+    } else throw e;
+  }
+  const out = res && res.result;
+  if (!out) throw new Error('云函数无返回');
+  if (out.error) throw new Error(out.error);
+  return out;
+}
+function esc(v) {
+  return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+}
+function fmtTime(v) {
+  if (!v) return '—';
+  const d = new Date(v);
+  if (isNaN(d)) return String(v);
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+function mmss(sec) {
+  sec = Math.max(0, Math.floor(sec));
+  return String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0');
+}
+
+function renderMath(el) {
+  renderMathInElement(el, {
+    delimiters: [
+      { left: '$$', right: '$$', display: true },
+      { left: '\\[', right: '\\]', display: true },
+      { left: '$', right: '$', display: false },
+      { left: '\\(', right: '\\)', display: false },
+    ],
+    throwOnError: false,
+  });
+}
+
+// 把不含 $ 定界符的裸 LaTeX 片段包成 $...$，让 KaTeX 能渲染
+function wrapBareLatex(text) {
+  if (!text) return '';
+  let s = String(text);
+  // 已有 $...$ / $$...$$ 的部分先保护起来
+  const holds = [];
+  s = s.replace(/(\$\$[\s\S]*?\$\$|\$[^$\n]*?\$)/g, m => {
+    holds.push(m);
+    return `\u0000${holds.length - 1}\u0000`;
+  });
+  // \begin{env}...\end{env} 整段（cases/align 等环境）优先包成 $...$ 并保护
+  s = s.replace(/\\begin\{([^}]+)\}[\s\S]*?\\end\{\1\}/g, m => {
+    holds.push(`$${m}$`);
+    return `\u0000${holds.length - 1}\u0000`;
+  });
+  // 匹配反斜杠命令及其花括号参数（含嵌套一层），如 \frac{\sqrt{2}}{2}、\dfrac{7}{6}、\infty
+  s = s.replace(/\\(?:dfrac|tfrac|cfrac|frac|sqrt|sum|int|lim|infty|theta|pi|cos|sin|tan|ln|log|cdot|times|pm|mp|le|ge|neq|approx|to|rightarrow|leftarrow|Rightarrow|Rightarrow|left|right|mathbb|mathrm|mathbf|text|quad|qquad|[a-zA-Z])(?:\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\})*/g, m => `$${m}$`);
+  // 还原保护段
+  s = s.replace(/\u0000(\d+)\u0000/g, (_, n) => holds[Number(n)]);
+  return s;
+}
+
+// Markdown 表格转 HTML 表格
+function markdownTablesToHtml(text) {
+  if (!text) return '';
+  const lines = String(text).split('\n');
+  const out = [];
+  let i = 0;
+  const isRow = l => /^\s*\|.*\|\s*$/.test(l);
+  const isSep = l => /^\s*\|[\s:\-|]+\|\s*$/.test(l) && l.includes('-');
+  while (i < lines.length) {
+    if (isRow(lines[i]) && i + 1 < lines.length && isSep(lines[i + 1])) {
+      const cells = l => l.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+      const head = cells(lines[i]);
+      i += 2;
+      const rows = [];
+      while (i < lines.length && isRow(lines[i])) { rows.push(cells(lines[i])); i++; }
+      out.push('<table class="md-table"><thead><tr>' +
+        head.map(h => `<th>${esc(h)}</th>`).join('') +
+        '</tr></thead><tbody>' +
+        rows.map(r => '<tr>' + r.map(c => `<td>${esc(c)}</td>`).join('') + '</tr>').join('') +
+        '</tbody></table>');
+    } else {
+      out.push(lines[i]);
+      i++;
+    }
+  }
+  return out.join('\n');
+}
+
+// 题干/答案/选项的统一显示文本：先转表格，再包裸 LaTeX
+function displayText(text) {
+  return wrapBareLatex(markdownTablesToHtml(text));
+}
+
