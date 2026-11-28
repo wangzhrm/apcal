@@ -222,6 +222,9 @@ tbody tr:hover { background: #fafbff; }
 }
 .question-card .qhead { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
 .question-card .stem { margin-bottom: 14px; }
+.q-options { margin: 6px 0 12px; padding-left: 20px; font-size: 13px; }
+.q-options > div { margin: 3px 0; }
+.q-options b { font-weight: 700; }
 .option { display: flex; gap: 10px; padding: 7px 10px; border-radius: 8px; align-items: flex-start; transition: background .12s; }
 .option:hover { background: #f8fafc; }
 .option input { width: auto; margin-top: 4px; }
@@ -513,6 +516,31 @@ function mountMath(html, container) {
   renderMath(container);
 }
 
+// MCQ 选项：无论 AI 是否写入 (A)/(B) 前缀，都统一补上字母标签。
+// AP Calculus 常见「I / II / III 陈述 + (A) I only / (B) II only …」结构，
+// 题干保留 I/II/III 陈述，选项必须连同 A/B/C/D 一起显示。
+function parseOptions(d) {
+  let a = d && (d.options_json !== undefined ? d.options_json : d.options);
+  if (typeof a === 'string') {
+    try { a = JSON.parse(a); } catch (_) { a = a.split(/\r?\n/).map(x => x.trim()).filter(Boolean); }
+  }
+  if (!Array.isArray(a)) return [];
+  return a.map((o, i) => {
+    let s = String(o ?? '').trim();
+    s = s.replace(/^\s*\(([A-Ea-e])\)\s*/, '');
+    s = s.replace(/^\s*([A-Ea-e])[.)]\s+/, '');
+    s = s.replace(/^\s*([A-Ea-e]):\s+/, '');
+    return { label: '(' + String.fromCharCode(65 + i) + ')', text: s.trim() };
+  }).filter(x => x.text !== '');
+}
+function renderOptions(d) {
+  const opts = parseOptions(d);
+  if (!opts.length) return '';
+  return '<div class="q-options">' + opts.map(o =>
+    '<div><b>' + o.label + '</b> ' + mdToHtml(o.text) + '</div>'
+  ).join('') + '</div>';
+}
+
 // ---------- 登录（CloudBase Web SDK v3，用户名+密码）----------
 async function getSession() {
   const { data } = await auth.getSession();
@@ -586,7 +614,7 @@ function tickCountdown(deadline, onTimeout) {
 
 // 暴露给页面
 window.AP = {
-  $, $$, esc, fmt, toast, mdToHtml, mountMath, renderMath,
+  $, $$, esc, fmt, toast, mdToHtml, mountMath, renderMath, parseOptions, renderOptions,
   app, auth, db, TBL, getSession, currentUser, currentProfile, signIn, signOut, callFunction, uploadFile, publicUrl, tickCountdown,
 };
 
@@ -594,7 +622,7 @@ window.AP = {
   <script>
 // 老师端逻辑：门户切换 + 6 个工作区
 (() => {
-  const { $, $$, esc, fmt, toast, mdToHtml, mountMath, db, TBL, currentProfile, currentUser, signIn, signOut, callFunction, uploadFile, publicUrl } = window.AP;
+  const { $, $$, esc, fmt, toast, mdToHtml, mountMath, renderOptions, db, TBL, currentProfile, currentUser, signIn, signOut, callFunction, uploadFile, publicUrl } = window.AP;
   let profile = null;
   let drafts = [], questions = [], students = [], exams = [], kps = [];
 
@@ -853,6 +881,7 @@ window.AP = {
       ${tagBadges(d)}
       <span class="muted">${esc(d.chapter_hint ?? '')} ${esc(d.section_hint ?? '')} · ${d.question_type}</span></div>
       <div class="stem" data-math>${mdToHtml(d.stem_md)}</div>
+      ${renderOptions(d)}
       <details><summary>查看/编辑（含答案）</summary>
         <div class="field"><label>题干（Markdown + LaTeX）</label><textarea class="d-stem">${esc(d.stem_md)}</textarea></div>
         <div class="field"><label>选项（MCQ，每行一个）</label><textarea class="d-options">${esc((d.options_json ?? []).join('\n'))}</textarea></div>
@@ -1058,7 +1087,7 @@ window.AP = {
     const id = $('#gradeAssignment').value; const area = $('#gradeArea');
     if (!id) { area.innerHTML = '<div class="empty">暂无答卷</div>'; return; }
     const { data: responses } = await db.from(TBL.responses)
-      .select('id,question_id,answer_text,ai_score,ai_comment,final_score,question:questions(question_type,stem_md,answer_md,solution_md,full_score)')
+      .select('id,question_id,answer_text,ai_score,ai_comment,final_score,question:questions(question_type,stem_md,options_json,answer_md,solution_md,full_score)')
       .eq('assignment_id', id);
     const { data: assign } = await db.from(TBL.assignments).select('final_score,status').eq('id', id).single();
     if (!responses?.length) { area.innerHTML = '<div class="empty">该答卷没有作答记录</div>'; return; }
@@ -1068,6 +1097,7 @@ window.AP = {
         return `<div class="question-card">
           <div class="qhead"><span class="badge">${q.question_type}</span><span class="muted">满分 ${q.full_score}</span></div>
           <div data-math>${mdToHtml(q.stem_md)}</div>
+          ${renderOptions(q)}
           <div class="field" style="margin-top:10px"><label>学生作答</label><div data-math>${mdToHtml(r.answer_text || '(空白)')}</div></div>
           <details><summary>参考答案 / 得分点</summary><div data-math>${mdToHtml(q.answer_md ?? '无')}</div><div data-math>${mdToHtml(q.solution_md ?? '')}</div></details>
           <div class="grid-3" style="margin-top:10px">
