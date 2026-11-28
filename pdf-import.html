@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AP Calculus 题库</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+<style>
+  body { font-family: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif; margin: 0; background: #f5f6fa; color: #222; }
+  header { background: #1f2d3d; color: #fff; padding: 12px 20px; display: flex; gap: 16px; align-items: center; }
+  header button { background: none; border: none; color: #aab; font-size: 15px; cursor: pointer; padding: 6px 10px; }
+  header button.on { color: #fff; border-bottom: 2px solid #4fc3f7; }
+  #status { margin-left: auto; font-size: 13px; color: #cde; }
+  main { padding: 20px; max-width: 1100px; margin: auto; }
+  .panel { background: #fff; border-radius: 8px; padding: 16px; margin-bottom: 16px; box-shadow: 0 1px 3px #0001; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 8px; }
+  select, input[type=text], textarea { padding: 6px; border: 1px solid #ccd; border-radius: 4px; font-size: 14px; }
+  textarea { width: 100%; min-height: 60px; box-sizing: border-box; font-family: inherit; }
+  button.primary { background: #2e7dff; color: #fff; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer; }
+  button.primary:disabled { background: #9ab; cursor: default; }
+  button.ghost { background: #eee; border: none; padding: 6px 10px; border-radius: 4px; cursor: pointer; }
+  .card { background: #fff; border: 1px solid #dde; border-radius: 8px; padding: 14px; margin-bottom: 12px; }
+  .meta { font-size: 13px; color: #555; margin-bottom: 8px; }
+  .preview { background: #fafbff; border: 1px dashed #ccd; border-radius: 4px; padding: 8px; min-height: 24px; margin: 6px 0 10px; }
+  .choice { display: block; margin: 4px 0; }
+  .figs { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+  .figs img { max-width: 300px; border: 1px solid #ddd; border-radius: 4px; }
+  .graph { width: 360px; height: 260px; border: 1px solid #ddd; margin-top: 8px; }
+  #log { font-size: 13px; color: #555; white-space: pre-line; max-height: 160px; overflow: auto; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+
+<header>
+  <b>AP Calculus 题库</b>
+  <button id="tabImport" class="on" onclick="showTab('import')">导入 PDF</button>
+  <button id="tabLib" onclick="showTab('lib')">题库</button>
+  <span id="status"></span>
+</header>
+
+<main>
+  <!-- 导入页 -->
+  <section id="import">
+    <div class="panel">
+      <div class="row">
+        <label><input type="radio" name="scope" value="section" checked onchange="onScopeChange()"> 指定节</label>
+        <label><input type="radio" name="scope" value="chapter" onchange="onScopeChange()"> 指定章</label>
+        <label><input type="radio" name="scope" value="whole" onchange="onScopeChange()"> whole unit（识别后手动分配）</label>
+      </div>
+      <div class="row">
+        <select id="chapterSel"></select>
+        <select id="sectionSel"></select>
+      </div>
+      <div class="row">
+        <input type="file" id="pdfFile" accept="application/pdf" />
+        <button class="primary" id="runBtn" onclick="runImport()">开始识别</button>
+      </div>
+      <div id="log"></div>
+    </div>
+
+    <div class="panel">
+      <div class="row">
+        <b id="draftCount">待审阅：0 题</b>
+        <button class="primary" id="saveBtn" disabled onclick="saveAll()">保存全部到题库</button>
+      </div>
+    </div>
+    <div id="reviewDraft"></div>
+  </section>
+
+  <!-- 题库页 -->
+  <section id="lib" class="hidden">
+    <div class="panel">
+      <div class="row">
+        <select id="libChapter" onchange="fillSectionSelect($('#libSection'), this.value, { all: true })"></select>
+        <select id="libSection"></select>
+        <select id="libPart">
+          <option value="">全部部分</option>
+          <option value="1A">1A 无计算器选择</option>
+          <option value="1B">1B 计算器选择</option>
+          <option value="2A">2A 计算器自由题</option>
+          <option value="2B">2B 无计算器自由题</option>
+          <option value="unassigned">未分类</option>
+        </select>
+        <select id="libStatus">
+          <option value="">全部状态</option>
+          <option value="draft">草稿</option>
+          <option value="reviewed">已审阅</option>
+        </select>
+        <button class="primary" onclick="loadLibrary()">查询</button>
+      </div>
+    </div>
+    <div id="libList"></div>
+  </section>
+</main>
+
+<script src="https://static.cloudbase.net/cloudbase-js-sdk/3.11.2/cloudbase.full.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<!-- Desmos 可选：如需把 codeSpec 表达式画成函数图，填入你自己的 API Key（https://www.desmos.com/api 免费申请） -->
+<!-- <script src="https://www.desmos.com/api/v1.9/calculator.js?apiKey=YOUR_DESMOS_API_KEY"></script> -->
+
+<script>
+// ===== CloudBase 配置（新版 JS SDK：env + publishable key，均为公开值，不是密钥） =====
+const ENV_ID = 'civil-prawn-d0gflguvzee35fad8';
+const PUBLISHABLE_KEY = 'eyJhbGciOiJSUzI1NiIsImtpZCI6IjZkN2IyMmIyLWI4NjktNDNjNy04NGY0LWY0NTE2MDgxNDRhNSJ9.eyJpc3MiOiJodHRwczovL2NpdmlsLXByYXduLWQwZ2ZsZ3V2emVlMzVmYWQ4LmFwLXNoYW5naGFpLnRjYi1hcGkudGVuY2VudGNsb3VkYXBpLmNvbSIsInN1YiI6ImFub24iLCJhdWQiOiJjaXZpbC1wcmF3bi1kMGdmbGd1dnplZTM1ZmFkOCIsImV4cCI6NDA5ODg1NDQzMywiaWF0IjoxNzk1MTcxMjMzLCJub25jZSI6IlpOYXlDMXJ5VERxTmg1UFpFM0pxN3ciLCJhdF9oYXNoIjoiWk5heUMxcnlURHFOaDVQWkUzSnE3dyIsIm5hbWUiOiJBbm9ueW1vdXMiLCJzY29wZSI6ImFub255bW91cyIsInByb2plY3RfaWQiOiJjaXZpbC1wcmF3bi1kMGdmbGd1dnplZTM1ZmFkOCIsIm1ldGEiOnsicGxhdGZvcm0iOiJQdWJsaXNoYWJsZUtleSJ9LCJyb2xlIjoiYW5vbiIsImlzX2Fub255bW91cyI6dHJ1ZSwiYXBwX21ldGFkYXRhIjp7InByb3ZpZGVyIjoiYW5vbnltb3VzIiwicHJvdmlkZXJzIjpbImFub255bW91cyJdfSwidXNlcl9tZXRhZGF0YSI6eyJuYW1lIjoiQW5vbnltb3VzIn0sInVzZXJfdHlwZSI6IiIsImNsaWVudF90eXBlIjoiY2xpZW50X3VzZXIiLCJpc19zeXN0ZW1fYWRtaW4iOmZhbHNlfQ.udoyytgC9Z6QZjHnz7-v9rtM7K2C6PVYhVX9KgOrx76Q_j4phvYpItbrMc8eAfRiewAzXvyW2heL2U3mTofad8-q10i5R8TyJ6ZsR80qzsTs6CcAk699o3uAhB0E5QTa7GqEDrhlnVtu9Bi9-DroWgMMgV6CXgLCz-d0h1YQq1AReBNe1JNJv7MYMQG08YGmUEqgfgGlKwB-G7YJ5Ya6b3WLEVNLRBAPHOCMa8ExCiy9fAK1oDRyBlLq4ieH7pOaMriPYm7Y7C0XyemeLQ_0E5PDRPg9QNTCenwDG3usKCKV9hZGeiVmTKZHPYFBMgwM-iBlOslXPAjDW3Au8u85Jw';
+const app = window.cloudbase.init({ env: ENV_ID, region: 'ap-shanghai', accessKey: PUBLISHABLE_KEY });
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// 新表用字符串 ID（ch-1 / sec-1-1），不能转 Number
+const toId = v => (v === null || v === undefined || v === '' || v === 'null' ? null : String(v));
+
+let outline = [];
+const STORE = { draft: [], lib: [] };
+
+// ---------- 基础 ----------
+function setStatus(t) { $('#status').textContent = t; }
+function log(msg) { const el = $('#log'); el.textContent += msg + '\n'; el.scrollTop = el.scrollHeight; }
+async function call(name, data = {}) {
+  const res = await app.callFunction({ name, data });
+  const out = res?.result ?? res;
+  if (out && out.error) throw new Error(out.error);
+  return out;
+}
+
+function renderMath(el) {
+  renderMathInElement(el, {
+    delimiters: [
+      { left: '$$', right: '$$', display: true },
+      { left: '$', right: '$', display: false },
+    ],
+    throwOnError: false,
+  });
+}
+
+async function pool(items, limit, fn) {
+  const queue = [...items];
+  const workers = Array.from({ length: limit }, async () => {
+    while (queue.length) await fn(queue.shift());
+  });
+  await Promise.all(workers);
+}
+
+async function init() {
+  setStatus('登录中…');
+  // 新版 SDK 匿名登录（本环境 anonymous=true）
+  await app.auth.signInAnonymously();
+  outline = (await call('getOutline')).chapters;
+  fillChapterSelect($('#chapterSel'));
+  fillChapterSelect($('#libChapter'), { all: true });
+  fillSectionSelect($('#sectionSel'), '');
+  fillSectionSelect($('#libSection'), '', { all: true });
+  onScopeChange();
+  setStatus('已连接 · 9 章 63 节');
+}
+
+// ---------- 下拉框 ----------
+function fillChapterSelect(sel, opts = {}) {
+  let html = opts.all
+    ? '<option value="">全部章</option><option value="unassigned">whole unit（未分配）</option>'
+    : '<option value="">请选择章</option>';
+  html += outline.map(c => `<option value="${esc(c.id)}">第${c.no}章 ${esc(c.title_zh)}</option>`).join('');
+  sel.innerHTML = html;
+}
+
+function fillSectionSelect(sel, chapterId, opts = {}) {
+  const ch = outline.find(c => String(c.id) === String(chapterId));
+  let html = opts.all ? '<option value="">全部节</option>' : '<option value="">请选择节</option>';
+  if (ch) html += ch.sections.map(s => `<option value="${esc(s.id)}">${s.no} ${esc(s.title_zh)}</option>`).join('');
+  sel.innerHTML = html;
+}
+
+const chapterOpts = sel => outline.map(c =>
+  `<option value="${esc(c.id)}" ${String(c.id) === String(sel) ? 'selected' : ''}>第${c.no}章 ${esc(c.title_zh)}</option>`).join('');
+
+const sectionOpts = (chId, sel) => {
+  const ch = outline.find(c => String(c.id) === String(chId));
+  return (ch ? ch.sections : []).map(s =>
+    `<option value="${esc(s.id)}" ${String(s.id) === String(sel) ? 'selected' : ''}>${s.no} ${esc(s.title_zh)}</option>`).join('');
+};
+
+function onScopeChange() {
+  const scope = document.querySelector('input[name=scope]:checked').value;
+  $('#chapterSel').disabled = scope === 'whole';
+  $('#sectionSel').disabled = scope !== 'section';
+}
+
+// 章变化时刷新节下拉框（导入页）
+$('#chapterSel').addEventListener('change', e => fillSectionSelect($('#sectionSel'), e.target.value));
+
+function showTab(t) {
+  $('#import').classList.toggle('hidden', t !== 'import');
+  $('#lib').classList.toggle('hidden', t !== 'lib');
+  $('#tabImport').classList.toggle('on', t === 'import');
+  $('#tabLib').classList.toggle('on', t === 'lib');
+}
+
+// ---------- 导入 ----------
+function importMeta() {
+  const scope = document.querySelector('input[name=scope]:checked').value;
+  if (scope === 'whole') return { chapterId: null, sectionId: null };
+  const chapterId = toId($('#chapterSel').value);
+  const sectionId = scope === 'section' ? toId($('#sectionSel').value) : null;
+  if (!chapterId || (scope === 'section' && !sectionId)) throw new Error('请先选择章/节');
+  return { chapterId, sectionId };
+}
+
+async function runImport() {
+  const file = $('#pdfFile').files[0];
+  if (!file) return alert('请选择 PDF 文件');
+  let meta;
+  try { meta = importMeta(); } catch (e) { return alert(e.message); }
+
+  $('#runBtn').disabled = true;
+  log(`开始处理：${file.name}`);
+  try {
+    const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+    const pages = Array.from({ length: pdf.numPages }, (_, i) => i + 1);
+
+    await pool(pages, 2, async p => {
+      try {
+        const page = await pdf.getPage(p);
+        const vp = page.getViewport({ scale: 1.6 });
+        const canvas = document.createElement('canvas');
+        canvas.width = vp.width;
+        canvas.height = vp.height;
+        await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+        const imageBase64 = canvas.toDataURL('image/jpeg', 0.9).split(',')[1];
+
+        const { questions } = await call('parsePage', { imageBase64, page: p, fileName: file.name });
+        const { results } = await call('enrichQuestions', { questions });
+
+        questions.forEach((q, i) => {
+          const e = results[i] || {};
+          STORE.draft.push({
+            page: p,
+            fileName: file.name,
+            number: q.number,
+            type: q.type,
+            calculator: e.calculator || q.calculator || 'unknown',
+            examPart: e.examPart || 'unassigned',
+            chapterId: meta.chapterId,
+            sectionId: meta.sectionId,
+            stem: q.stem,
+            choices: q.choices || [],
+            figures: q.figures || [],
+            answer_mc: e.answer_mc ?? null,
+            answer_text: e.answer_text ?? '',
+            answer_source: e.answer_source || 'none',
+            status: 'draft',
+          });
+        });
+        log(`第 ${p} 页：识别 ${questions.length} 题`);
+      } catch (e) {
+        log(`第 ${p} 页失败：${e.message}`);
+      }
+    });
+  } catch (e) {
+    log('出错：' + e.message);
+  } finally {
+    $('#runBtn').disabled = false;
+    renderList('draft');
+  }
+}
+
+// ---------- 渲染 ----------
+function renderList(m) {
+  const list = STORE[m];
+  if (m === 'draft') {
+    list.sort((a, b) => a.page - b.page);
+    $('#draftCount').textContent = `待审阅：${list.length} 题`;
+    $('#saveBtn').disabled = !list.length;
+  }
+  const box = m === 'draft' ? $('#reviewDraft') : $('#libList');
+  box.innerHTML = list.length ? list.map((_, i) => cardHtml(m, i)).join('') : '<p>暂无题目</p>';
+  renderMath(box);
+  list.forEach((d, i) => mountGraphs(`${m}-${i}`, d));
+}
+
+function cardHtml(m, i) {
+  const d = STORE[m][i];
+  const id = `${m}-${i}`;
+  const partOpts = ['1A', '1B', '2A', '2B', 'unassigned'].map(p =>
+    `<option value="${p}" ${d.examPart === p ? 'selected' : ''}>${p === 'unassigned' ? '未分类' : p}</option>`).join('');
+
+  const answerSrc = d.answer_source === 'ai' ? 'AI 答案' : d.answer_source === 'manual' ? '手动修改' : '无答案';
+
+  const choicesHtml = d.type === 'mc'
+    ? `<div>${d.choices.map(c => `
+        <label class="choice">
+          <input type="radio" name="ans-${id}" ${d.answer_mc === c.label ? 'checked' : ''}
+                 onchange="edit('${m}', ${i}, 'answer_mc', '${c.label}')">
+          ${esc(c.label)}. <span>${esc(c.text)}</span>
+        </label>`).join('')}</div>`
+    : `<label>标准答案（可编辑，支持 LaTeX）</label>
+       <textarea oninput="edit('${m}', ${i}, 'answer_text', this.value)">${esc(d.answer_text)}</textarea>`;
+
+  const figs = d.figures.map((f, j) => `
+    <div>
+      ${f.url ? `<img src="${esc(f.url)}" alt="figure" />` : ''}
+      ${f.codeSpec?.expressions ? `<div id="graph-${id}-${j}" class="graph"></div>` : ''}
+    </div>`).join('');
+
+  const actionBtn = m === 'draft'
+    ? `<button class="ghost" onclick="removeDraft(${i})">删除</button>`
+    : `<button class="primary" onclick="saveRow(${i})">保存修改</button>`;
+
+  const reviewChk = m === 'lib'
+    ? `<label><input type="checkbox" ${d.status === 'reviewed' ? 'checked' : ''}
+         onchange="edit('lib', ${i}, 'status', this.checked ? 'reviewed' : 'draft')"> 已审阅</label>`
+    : '';
+
+  return `
+  <div class="card">
+    <div class="meta">
+      ${d.page ? `第 ${d.page} 页 · ` : ''}题号 ${esc(d.number)} · ${d.type === 'mc' ? '选择题' : '自由题'} ·
+      计算器：${esc(d.calculator)} · ${answerSrc}
+    </div>
+
+    <div class="row">
+      <select onchange="edit('${m}', ${i}, 'examPart', this.value)">${partOpts}</select>
+      <select onchange="edit('${m}', ${i}, 'chapterId', this.value || null)">
+        <option value="">未分配章</option>${chapterOpts(d.chapterId)}
+      </select>
+      <select onchange="edit('${m}', ${i}, 'sectionId', this.value || null)">
+        <option value="">未分配节</option>${sectionOpts(d.chapterId, d.sectionId)}
+      </select>
+      ${reviewChk}
+      ${actionBtn}
+    </div>
+
+    <label>题干（可编辑，支持 $LaTeX$）</label>
+    <textarea oninput="edit('${m}', ${i}, 'stem', this.value); previewStem(this)">${esc(d.stem)}</textarea>
+    <div class="preview">${esc(d.stem)}</div>
+
+    ${choicesHtml}
+    ${figs ? `<div class="figs">${figs}</div>` : ''}
+  </div>`;
+}
+
+function previewStem(el) {
+  const p = el.nextElementSibling;
+  p.textContent = el.value;
+  renderMath(p);
+}
+
+function mountGraphs(id, d) {
+  if (!window.Desmos) return;
+  d.figures.forEach((f, j) => {
+    const el = document.getElementById(`graph-${id}-${j}`);
+    if (!el || !f.codeSpec?.expressions) return;
+    const calc = Desmos.GraphingCalculator(el, { expressions: false, settingsMenu: false, keypad: false });
+    f.codeSpec.expressions.forEach((latex, k) => calc.setExpression({ id: `e${k}`, latex }));
+  });
+}
+
+// ---------- 编辑 ----------
+function edit(m, i, field, value) {
+  const d = STORE[m][i];
+  d[field] = value;
+  if (field.startsWith('answer')) d.answer_source = 'manual';
+  if (field === 'chapterId') {
+    d.sectionId = null;
+    renderList(m);
+  }
+}
+
+function removeDraft(i) {
+  STORE.draft.splice(i, 1);
+  renderList('draft');
+}
+
+// ---------- 保存 ----------
+async function saveAll() {
+  $('#saveBtn').disabled = true;
+  try {
+    const { saved } = await call('saveQuestions', { questions: STORE.draft });
+    alert(`已保存 ${saved} 题`);
+    STORE.draft = [];
+    $('#log').textContent = '';
+    renderList('draft');
+  } catch (e) {
+    alert('保存失败：' + e.message);
+    $('#saveBtn').disabled = false;
+  }
+}
+
+// ---------- 题库 ----------
+async function loadLibrary() {
+  const params = {
+    chapterId: $('#libChapter').value || undefined,
+    sectionId: $('#libSection').value || undefined,
+    examPart: $('#libPart').value || undefined,
+    status: $('#libStatus').value || undefined,
+  };
+  try {
+    const { questions } = await call('listQuestions', params);
+    STORE.lib = questions;
+    renderList('lib');
+  } catch (e) {
+    alert('查询失败：' + e.message);
+  }
+}
+
+async function saveRow(i) {
+  const d = STORE.lib[i];
+  try {
+    await call('updateQuestion', {
+      id: d.id,
+      patch: {
+        chapterId: d.chapterId,
+        sectionId: d.sectionId,
+        examPart: d.examPart,
+        answer_mc: d.answer_mc,
+        answer_text: d.answer_text,
+        answer_source: d.answer_source,
+        stem: d.stem,
+        number: d.number,
+        type: d.type,
+        status: d.status,
+      },
+    });
+    alert('已保存');
+  } catch (e) {
+    alert('保存失败：' + e.message);
+  }
+}
+
+init().catch(e => setStatus('初始化失败：' + e.message));
+</script>
+</body>
+</html>
