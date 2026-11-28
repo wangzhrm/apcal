@@ -28,6 +28,13 @@
   .graph { width: 360px; height: 260px; border: 1px solid #ddd; margin-top: 8px; }
   #log { font-size: 13px; color: #555; white-space: pre-line; max-height: 160px; overflow: auto; }
   .hidden { display: none; }
+  .outline { max-height: 420px; overflow: auto; border: 1px solid #dde; border-radius: 6px; padding: 8px 12px; background: #fff; }
+  .outline .ch { font-weight: 600; margin: 10px 0 4px; cursor: pointer; padding: 2px 4px; border-radius: 4px; }
+  .outline .ch:hover { background: #eef5ff; color: #2e7dff; }
+  .outline .sec { font-size: 13px; color: #456; padding: 2px 6px 2px 20px; cursor: pointer; border-radius: 4px; }
+  .outline .sec:hover { background: #f0f6ff; color: #2e7dff; }
+  .outline .sec.sel { color: #2e7dff; font-weight: 600; background: #eaf3ff; }
+  .outline .cnt { font-weight: 400; color: #889; font-size: 12px; margin-left: 6px; }
 </style>
 </head>
 <body>
@@ -57,6 +64,15 @@
         <button class="primary" id="runBtn" onclick="runImport()">开始识别</button>
       </div>
       <div id="log"></div>
+    </div>
+
+    <div class="panel">
+      <div class="row">
+        <b>章节目录</b>
+        <span id="outlineSrc" style="font-size:12px;color:#889"></span>
+        <button class="ghost" onclick="showSectionQuestions()">查看选中节题目</button>
+      </div>
+      <div id="outlineBox" class="outline">加载中…</div>
     </div>
 
     <div class="panel">
@@ -114,6 +130,16 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const toId = v => (v === null || v === undefined || v === '' || v === 'null' ? null : String(v));
 
 let outline = [];
+// 内置目录：云端读取失败时兜底，保证页面始终能看到 9 章 63 节
+const BUILTIN_OUTLINE = [[1,"极限及其性质","Limits and Properties",[["1.1","微积分概览","Preview of Calculus"],["1.2","图像法与数值法求极限","Finding Limits Graphically and Numerically"],["1.3","代数/解析法求极限","Evaluating Limits Analytically"],["1.4","连续性与单侧极限","Continuity and One-Sided Limits"],["1.5","无穷极限","Infinite Limits"],["1.6","无穷远处的极限","Limits at Infinity"]]],[2,"导数与微分","Differentiation",[["2.1","导数与切线问题","The Derivative and Tangent Line Problem"],["2.2","基本求导法则与变化率","Basic Differentiation Rules and Rates of Change"],["2.3","乘积法则、商法则与高阶导数","Product and Quotient Rules and Higher-Order Derivatives"],["2.4","链式法则","The Chain Rule"],["2.5","隐函数求导","Implicit Differentiation"],["2.6","反函数的导数","Derivatives of Inverse Functions"],["2.7","相关变化率","Related Rates"],["2.8","牛顿法","Newton's Method"]]],[3,"导数的应用","Applications of Differentiation",[["3.1","区间上的极值","Extrema on an Interval"],["3.2","罗尔定理与中值定理","Rolle's Theorem and the Mean Value Theorem"],["3.3","单调函数与一阶导数判别法","Increasing and Decreasing Functions and the First Derivative Test"],["3.4","凹凸性与二阶导数判别法","Concavity and the Second Derivative Test"],["3.5","函数作图总结","A Summary of Curve Sketching"],["3.6","最优化问题","Optimization Problems"],["3.7","线性近似与微分","Linear Approximation and Differentials"]]],[4,"积分","Integration",[["4.1","原函数与不定积分","Antiderivatives and Indefinite Integration"],["4.2","面积","Area"],["4.3","黎曼和与定积分","Riemann Sums and Definite Integrals"],["4.4","微积分基本定理","The Fundamental Theorem of Calculus"],["4.5","净变化定理","The Net Change Theorem"],["4.6","换元积分法","Integration by Substitution"],["4.7","自然对数函数的积分","The Natural Logarithmic Function Integration"],["4.8","反三角函数的积分","Inverse Trigonometric Functions Integration"]]],[5,"微分方程","Differential Equations",[["5.1","斜率场与欧拉法","Slope Fields and Euler's Method"],["5.2","增长与衰减","Growth and Decay"],["5.3","分离变量法","Separation of Variables"],["5.4","逻辑斯蒂方程","The Logistic Equation"]]],[6,"积分的应用","Applications of Integration",[["6.1","两条曲线间区域的面积","Area of a Region Between Two Curves"],["6.2","体积：圆盘法与垫圈法","Volume: The Disk and Washer Methods"],["6.3","体积：柱壳法","Volume: The Shell Method"],["6.4","弧长与旋转曲面面积","Arc Length and Surfaces of Revolution"]]],[7,"积分技巧、洛必达法则与反常积分","Integration Techniques, L'Hôpital's Rule and Improper Integrals",[["7.1","基本积分公式","Basic Integration Rules"],["7.2","分部积分法","Integration by Parts"],["7.3","三角积分","Trigonometric Integrals"],["7.4","三角代换法","Trigonometric Substitution"],["7.5","部分分式分解积分","Partial Fractions"],["7.6","积分表与其他积分技巧","Integration by Tables and Other Integration Techniques"],["7.7","不定式与洛必达法则","Indeterminate Forms and L'Hôpital's Rule"],["7.8","反常积分","Improper Integrals"]]],[8,"无穷级数","Infinite Series",[["8.1","数列","Sequences"],["8.2","级数与收敛性","Series and Convergence"],["8.3","积分判别法与 p-级数","The Integral Test and p-Series"],["8.4","级数比较判别法","Comparisons of Series"],["8.5","交错级数","Alternating Series"],["8.6","比值判别法与根值判别法","The Ratio and Root Tests"],["8.7","泰勒多项式与近似","Taylor Polynomials and Approximations"],["8.8","幂级数","Power Series"],["8.9","函数的幂级数表示","Representation of Functions by Power Series"],["8.10","泰勒级数与麦克劳林级数","Taylor and Maclaurin Series"]]],[9,"参数方程、极坐标与向量","Parametric Equations, Polar Coordinates and Vectors",[["9.1","圆锥曲线与微积分","Conics and Calculus"],["9.2","平面曲线与参数方程","Plane Curves and Parametric Equations"],["9.3","参数方程与微积分","Parametric Equations and Calculus"],["9.4","极坐标与极坐标图像","Polar Coordinates and Polar Graphs"],["9.5","极坐标下的面积与弧长","Area and Arc Length in Polar Coordinates"],["9.6","平面向量","Vectors in the Plane"],["9.7","向量值函数","Vector-Valued Functions"],["9.8","速度与加速度","Velocity and Acceleration"]]]];
+function localOutline() {
+  return BUILTIN_OUTLINE.map(([no, zh, en, secs]) => ({
+    id: `ch-${no}`, no, title_zh: zh, title_en: en,
+    sections: secs.map(([sn, szh, sen]) => ({
+      id: `sec-${String(sn).replace('.', '-')}`, no: sn, title_zh: szh, title_en: sen,
+    })),
+  }));
+}
 const STORE = { draft: [], lib: [] };
 
 // ---------- 基础 ----------
@@ -145,16 +171,28 @@ async function pool(items, limit, fn) {
 }
 
 async function init() {
-  setStatus('登录中…');
-  // 新版 SDK 匿名登录（本环境 anonymous=true）
-  await app.auth.signInAnonymously();
-  outline = (await call('getOutline')).chapters;
+  setStatus('连接中…');
+  let fromCloud = false;
+  try {
+    await app.auth.signInAnonymously();
+    const res = await call('getOutline');
+    if (res && Array.isArray(res.chapters) && res.chapters.length) {
+      outline = res.chapters;
+      fromCloud = true;
+    }
+  } catch (e) {
+    log('云端目录读取失败，改用内置目录：' + e.message);
+  }
+  if (!outline.length) outline = localOutline();
+  const secCount = outline.reduce((n, c) => n + (c.sections ? c.sections.length : 0), 0);
+  $('#outlineSrc').textContent = fromCloud ? '来源：CloudBase' : '来源：内置目录（云端不可用时）';
+  renderOutline();
   fillChapterSelect($('#chapterSel'));
   fillChapterSelect($('#libChapter'), { all: true });
   fillSectionSelect($('#sectionSel'), '');
   fillSectionSelect($('#libSection'), '', { all: true });
   onScopeChange();
-  setStatus('已连接 · 9 章 63 节');
+  setStatus('已连接 · ' + outline.length + ' 章 ' + secCount + ' 节');
 }
 
 // ---------- 下拉框 ----------
@@ -186,6 +224,49 @@ function onScopeChange() {
   const scope = document.querySelector('input[name=scope]:checked').value;
   $('#chapterSel').disabled = scope === 'whole';
   $('#sectionSel').disabled = scope !== 'section';
+}
+
+function renderOutline() {
+  $('#outlineBox').innerHTML = outline.map(c => `
+    <div class="ch" onclick="pickChapter('${esc(c.id)}')">第${c.no}章 ${esc(c.title_zh)}<span class="cnt">${(c.sections || []).length} 节</span></div>
+    ${(c.sections || []).map(s => `<div class="sec" data-sec="${esc(s.id)}" onclick="pickSection('${esc(c.id)}','${esc(s.id)}')">${s.no} ${esc(s.title_zh)}</div>`).join('')}
+  `).join('');
+}
+
+function pickChapter(cid) {
+  document.querySelector('input[name=scope][value=chapter]').checked = true;
+  $('#chapterSel').value = cid;
+  fillSectionSelect($('#sectionSel'), cid);
+  onScopeChange();
+  highlightOutline();
+}
+
+function pickSection(cid, sid) {
+  document.querySelector('input[name=scope][value=section]').checked = true;
+  $('#chapterSel').value = cid;
+  fillSectionSelect($('#sectionSel'), cid);
+  $('#sectionSel').value = sid;
+  $('#libChapter').value = cid;
+  fillSectionSelect($('#libSection'), cid, { all: true });
+  $('#libSection').value = sid;
+  onScopeChange();
+  highlightOutline();
+}
+
+function highlightOutline() {
+  const sid = $('#sectionSel').value;
+  document.querySelectorAll('#outlineBox .sec').forEach(el => el.classList.toggle('sel', el.dataset.sec === sid));
+}
+
+function showSectionQuestions() {
+  const cid = $('#libChapter').value || $('#chapterSel').value;
+  const sid = $('#libSection').value || $('#sectionSel').value;
+  if (!cid || !sid) return alert('请先在目录里点选一节');
+  $('#libChapter').value = cid;
+  fillSectionSelect($('#libSection'), cid, { all: true });
+  $('#libSection').value = sid;
+  showTab('lib');
+  loadLibrary();
 }
 
 // 章变化时刷新节下拉框（导入页）
