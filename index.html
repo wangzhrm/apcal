@@ -372,6 +372,7 @@ tbody tr:hover { background: #fafbff; }
               <div class="field"><label>时长（分钟）</label><input id="oMinutes" type="number" value="195"></div>
             </div>
           </div>
+          <div class="field" style="margin:12px 0 0"><label><input type="checkbox" id="fShowAnswers" style="width:auto"> 题单显示答案（答案单独存于答案表，不勾选则题单只出题）</label></div>
           <div class="btn-row" style="margin:16px 0">
             <button id="buildBtn" class="primary">生成试卷</button>
             <button id="aiFillBtn">⚙ AI 补题（默认关闭 · 题库不足时点此）</button>
@@ -446,7 +447,7 @@ const auth = app.auth;
 const db = app.rdb();          // CloudBase PG 查询客户端（Supabase 风格链式 API）
 const TBL = {
   profiles: 'apcal_profiles', kp: 'apcal_knowledge_points',
-  questions: 'apcal_questions', drafts: 'apcal_question_drafts',
+  questions: 'apcal_questions', drafts: 'apcal_question_drafts', answers: 'apcal_question_answers',
   templates: 'apcal_exam_templates', instances: 'apcal_exam_instances',
   examQuestions: 'apcal_exam_questions', assignments: 'apcal_student_assignments',
   responses: 'apcal_student_responses', mastery: 'apcal_student_kp_mastery',
@@ -1020,7 +1021,8 @@ window.AP = {
 
     if (!picks.length) return toast('没有可用题目', 'error');
     const { data: exam, error } = await db.from(TBL.instances).insert({
-      title, config_json: { mode, structure },
+      title, config_json: { mode, structure, show_answers: $('#fShowAnswers')?.checked ?? false },
+      show_answers: $('#fShowAnswers')?.checked ?? false,
       duration_minutes: mode === 'custom' ? (Number($('#fMinutes').value) || 60) : (Number($('#oMinutes').value) || 195),
       created_by: profile.id,
     }).select().single();
@@ -1033,9 +1035,38 @@ window.AP = {
     const { error: eqErr } = await db.from(TBL.examQuestions).insert(rows);
     if (eqErr) return toast('写入题目失败：' + eqErr.message, 'error');
 
-    $('#paperResult').innerHTML = `<div class="hint">已生成试卷「${esc(title)}」，共 ${picks.length} 题。请到「发放试卷」选学生生成链接。</div>`;
+    const showAns = $('#fShowAnswers')?.checked ?? false;
+    $('#paperResult').innerHTML = `<div class="hint">已生成试卷「${esc(title)}」，共 ${picks.length} 题。请到「发放试卷」选学生生成链接。</div>
+      <div class="btn-row"><button id="previewPaperBtn">预览题单（${showAns ? '含' : '不含'}答案）</button></div><div id="paperPreview"></div>`;
+    $('#previewPaperBtn').onclick = () => renderPaperPreview(exam.id, showAns);
     exams.unshift(exam); renderAssignExams(); renderGradeSelect();
     switchPanel('assign');
+  }
+
+  // 题单预览：答案从独立答案表读取，按生成时的开关决定是否显示
+  async function renderPaperPreview(examId, showAnswers) {
+    const box = $('#paperPreview'); if (!box) return;
+    box.innerHTML = '<div class="muted">加载中…</div>';
+    const { data: eqs, error } = await db.from(TBL.examQuestions)
+      .select('question_id,order_index,section_label,points,question:questions(question_type,stem_md,options_json,full_score)')
+      .eq('exam_instance_id', examId).order('order_index');
+    if (error) { box.innerHTML = '<div class="empty">加载失败：' + esc(error.message) + '</div>'; return; }
+    const { data: ans } = await db.from(TBL.answers).select('question_id,answer_md,solution_md');
+    const amap = new Map((ans ?? []).map(a => [a.question_id, a]));
+    let lastSec = null, html = '';
+    (eqs ?? []).forEach((e, i) => {
+      const q = e.question; if (!q) return;
+      if (e.section_label && e.section_label !== lastSec) { html += `<h3 style="margin:18px 0 8px">${esc(e.section_label)}</h3>`; lastSec = e.section_label; }
+      const a = showAnswers ? amap.get(e.question_id) : null;
+      html += `<div class="question-card">
+        <div class="qhead"><span class="badge">第 ${i + 1} 题 · ${esc(q.question_type)} · ${e.points} 分</span></div>
+        <div class="stem" data-math>${mdToHtml(q.stem_md)}</div>
+        ${renderOptions(q)}
+        ${a?.answer_md ? `<div data-math style="margin-top:8px"><b>答案：</b>${mdToHtml(a.answer_md)}</div><div data-math class="muted">${mdToHtml(a.solution_md ?? '')}</div>` : ''}
+      </div>`;
+    });
+    box.innerHTML = html || '<div class="empty">试卷暂无题目</div>';
+    $$('.math-block', box).forEach(n => window.AP.renderMath(n.parentElement));
   }
 
   // ---------- 发放试卷 ----------
