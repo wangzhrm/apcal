@@ -37,6 +37,9 @@
   .outline .cnt { font-weight: 400; color: #889; font-size: 12px; margin-left: 6px; }
   .rendered { background: #fafbff; border: 1px solid #e3e7f0; border-radius: 6px; padding: 10px 12px; margin: 8px 0; line-height: 1.6; white-space: pre-wrap; }
   .rendered.answer { border-color: #d5e8d5; background: #f8fdf8; }
+  .md-table { border-collapse: collapse; margin: 10px 0; font-size: 14px; white-space: normal; }
+  .md-table th, .md-table td { border: 1px solid #ccd; padding: 6px 12px; text-align: center; }
+  .md-table th { background: #eef2fb; font-weight: 600; }
   .code-tools { display: flex; justify-content: flex-end; gap: 6px; }
   button.small { padding: 3px 8px; font-size: 12px; }
   .modal { position: fixed; inset: 0; background: #0007; display: flex; align-items: center; justify-content: center; z-index: 50; }
@@ -185,6 +188,61 @@ function renderMath(el) {
     ],
     throwOnError: false,
   });
+}
+
+// 把不含 $ 定界符的裸 LaTeX 片段包成 $...$，让 KaTeX 能渲染
+function wrapBareLatex(text) {
+  if (!text) return '';
+  let s = String(text);
+  // 已有 $...$ / $$...$$ 的部分先保护起来
+  const holds = [];
+  s = s.replace(/(\$\$[\s\S]*?\$\$|\$[^$\n]*?\$)/g, m => {
+    holds.push(m);
+    return `\u0000${holds.length - 1}\u0000`;
+  });
+  // \begin{env}...\end{env} 整段（cases/align 等环境）优先包成 $...$ 并保护
+  s = s.replace(/\\begin\{([^}]+)\}[\s\S]*?\\end\{\1\}/g, m => {
+    holds.push(`$${m}$`);
+    return `\u0000${holds.length - 1}\u0000`;
+  });
+  // 匹配反斜杠命令及其花括号参数（含嵌套一层），如 \frac{\sqrt{2}}{2}、\dfrac{7}{6}、\infty
+  s = s.replace(/\\(?:dfrac|tfrac|cfrac|frac|sqrt|sum|int|lim|infty|theta|pi|cos|sin|tan|ln|log|cdot|times|pm|mp|le|ge|neq|approx|to|rightarrow|leftarrow|Rightarrow|Rightarrow|left|right|mathbb|mathrm|mathbf|text|quad|qquad|[a-zA-Z])(?:\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\})*/g, m => `$${m}$`);
+  // 还原保护段
+  s = s.replace(/\u0000(\d+)\u0000/g, (_, n) => holds[Number(n)]);
+  return s;
+}
+
+// Markdown 表格转 HTML 表格
+function markdownTablesToHtml(text) {
+  if (!text) return '';
+  const lines = String(text).split('\n');
+  const out = [];
+  let i = 0;
+  const isRow = l => /^\s*\|.*\|\s*$/.test(l);
+  const isSep = l => /^\s*\|[\s:\-|]+\|\s*$/.test(l) && l.includes('-');
+  while (i < lines.length) {
+    if (isRow(lines[i]) && i + 1 < lines.length && isSep(lines[i + 1])) {
+      const cells = l => l.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+      const head = cells(lines[i]);
+      i += 2;
+      const rows = [];
+      while (i < lines.length && isRow(lines[i])) { rows.push(cells(lines[i])); i++; }
+      out.push('<table class="md-table"><thead><tr>' +
+        head.map(h => `<th>${esc(h)}</th>`).join('') +
+        '</tr></thead><tbody>' +
+        rows.map(r => '<tr>' + r.map(c => `<td>${esc(c)}</td>`).join('') + '</tr>').join('') +
+        '</tbody></table>');
+    } else {
+      out.push(lines[i]);
+      i++;
+    }
+  }
+  return out.join('\n');
+}
+
+// 题干/答案/选项的统一显示文本：先转表格，再包裸 LaTeX
+function displayText(text) {
+  return wrapBareLatex(markdownTablesToHtml(text));
 }
 
 async function pool(items, limit, fn) {
@@ -462,16 +520,29 @@ function cardHtml(m, i) {
         <label class="choice">
           <input type="radio" name="ans-${id}" ${d.answer_mc === c.label ? 'checked' : ''}
                  onchange="edit('${m}', ${i}, 'answer_mc', '${c.label}')">
-          ${esc(c.label)}. <span>${esc(c.text)}</span>
+          ${esc(c.label)}. <span>${displayText(c.text)}</span>
         </label>`).join('')}</div>`
     : `<div class="row"><b>答案</b>${ansBtns}</div>
-       <div class="rendered answer">${esc(d.answer_text) || '<span style="color:#99a">（无答案）</span>'}</div>`;
+       <div class="rendered answer">${displayText(d.answer_text) || '<span style="color:#99a">（无答案）</span>'}</div>`;
 
-  const figs = d.figures.map((f, j) => `
+  // 图片放在题干里：若题干含 [[FIGn]] 占位符则就地替换，否则统一附在题干下方
+  const figHtml = (f, j) => `
     <div>
       ${f.url ? `<img src="${esc(f.url)}" alt="figure" />` : ''}
       ${f.codeSpec?.expressions ? `<div id="graph-${id}-${j}" class="graph"></div>` : ''}
-    </div>`).join('');
+    </div>`;
+  let stemHtml = displayText(d.stem);
+  const usedFigs = new Set();
+  stemHtml = stemHtml.replace(/\[\[FIG(\d+)\]\]/g, (_, n) => {
+    const j = Number(n);
+    if (!d.figures[j]) return '';
+    usedFigs.add(j);
+    return figHtml(d.figures[j], j);
+  });
+  const leftover = d.figures.map((f, j) => ({ f, j })).filter(({ j }) => !usedFigs.has(j));
+  if (leftover.length) {
+    stemHtml += '<div class="figs">' + leftover.map(({ f, j }) => figHtml(f, j)).join('') + '</div>';
+  }
 
   const actionBtn = m === 'draft'
     ? `<button class="ghost" onclick="removeDraft(${i})">删除</button>`
@@ -502,10 +573,9 @@ function cardHtml(m, i) {
     </div>
 
     <div class="row"><b>题干</b>${stemBtns}</div>
-    <div class="rendered">${esc(d.stem)}</div>
+    <div class="rendered">${stemHtml}</div>
 
     ${choicesHtml}
-    ${figs ? `<div class="figs">${figs}</div>` : ''}
   </div>`;
 }
 
