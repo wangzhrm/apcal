@@ -541,6 +541,19 @@ function renderOptions(d) {
     '<div><b>' + o.label + '</b> ' + mdToHtml(o.text) + '</div>'
   ).join('') + '</div>';
 }
+// MCQ 答案始终以 A/B/C/D 字母呈现（答案表里的文本可带字母，这里统一拆成字母徽标 + 原文）
+function answerLetter(answer) {
+  const m = String(answer ?? '').trim().match(/^\(?([A-Ea-e])(?=[.):]|\s|$)/);
+  return m ? m[1].toUpperCase() : null;
+}
+function renderAnswer(d, answer) {
+  const letter = answerLetter(answer);
+  if ((d?.question_type === 'MCQ' || d?.questionType === 'MCQ') && letter) {
+    const rest = String(answer).replace(/^\(?[A-Ea-e][.):]?\s*/, '').trim();
+    return '<span class="badge green">' + letter + '</span> ' + mdToHtml(rest);
+  }
+  return mdToHtml(answer);
+}
 
 // ---------- 登录（CloudBase Web SDK v3，用户名+密码）----------
 async function getSession() {
@@ -615,7 +628,7 @@ function tickCountdown(deadline, onTimeout) {
 
 // 暴露给页面
 window.AP = {
-  $, $$, esc, fmt, toast, mdToHtml, mountMath, renderMath, parseOptions, renderOptions,
+  $, $$, esc, fmt, toast, mdToHtml, mountMath, renderMath, parseOptions, renderOptions, answerLetter, renderAnswer,
   app, auth, db, TBL, getSession, currentUser, currentProfile, signIn, signOut, callFunction, uploadFile, publicUrl, tickCountdown,
 };
 
@@ -623,7 +636,7 @@ window.AP = {
   <script>
 // 老师端逻辑：门户切换 + 6 个工作区
 (() => {
-  const { $, $$, esc, fmt, toast, mdToHtml, mountMath, renderOptions, db, TBL, currentProfile, currentUser, signIn, signOut, callFunction, uploadFile, publicUrl } = window.AP;
+  const { $, $$, esc, fmt, toast, mdToHtml, mountMath, renderOptions, renderAnswer, db, TBL, currentProfile, currentUser, signIn, signOut, callFunction, uploadFile, publicUrl } = window.AP;
   let profile = null;
   let drafts = [], questions = [], students = [], exams = [], kps = [];
 
@@ -1062,7 +1075,7 @@ window.AP = {
         <div class="qhead"><span class="badge">第 ${i + 1} 题 · ${esc(q.question_type)} · ${e.points} 分</span></div>
         <div class="stem" data-math>${mdToHtml(q.stem_md)}</div>
         ${renderOptions(q)}
-        ${a?.answer_md ? `<div data-math style="margin-top:8px"><b>答案：</b>${mdToHtml(a.answer_md)}</div><div data-math class="muted">${mdToHtml(a.solution_md ?? '')}</div>` : ''}
+        ${a?.answer_md ? `<div data-math style="margin-top:8px"><b>答案：</b>${renderAnswer(q, a.answer_md)}</div><div data-math class="muted">${mdToHtml(a.solution_md ?? '')}</div>` : ''}
       </div>`;
     });
     box.innerHTML = html || '<div class="empty">试卷暂无题目</div>';
@@ -1130,7 +1143,7 @@ window.AP = {
           <div data-math>${mdToHtml(q.stem_md)}</div>
           ${renderOptions(q)}
           <div class="field" style="margin-top:10px"><label>学生作答</label><div data-math>${mdToHtml(r.answer_text || '(空白)')}</div></div>
-          <details><summary>参考答案 / 得分点</summary><div data-math>${mdToHtml(q.answer_md ?? '无')}</div><div data-math>${mdToHtml(q.solution_md ?? '')}</div></details>
+          <details><summary>参考答案 / 得分点</summary><div data-math>${renderAnswer(q, q.answer_md ?? '无')}</div><div data-math>${mdToHtml(q.solution_md ?? '')}</div></details>
           <div class="grid-3" style="margin-top:10px">
             <div class="field"><label>AI 建议分</label><input value="${r.ai_score ?? '—'}" disabled></div>
             <div class="field"><label>最终得分</label><input class="final-score" type="number" step="0.5" min="0" max="${q.full_score}" value="${r.final_score ?? r.ai_score ?? ''}"></div>
