@@ -141,21 +141,21 @@ function renderQuestion() {
     body = (q.choices || []).map(c => {
       const lab = c.label || 'A';
       return `<div class="opt ${answers[q.id] === lab ? 'sel' : ''}" onclick="pick('${esc(q.id)}','${esc(lab)}')">
-        <span class="ltr">${esc(lab)}</span><span>${displayText(c.text)}</span></div>`;
+        <span class="ltr">${esc(lab)}</span><span class="rendered">${displayText(c.text)}</span></div>`;
     }).join('');
   } else {
     body = `<textarea id="frqAnswer" placeholder="在此输入你的解答（支持 LaTeX，如 $x^2$）" oninput="answers['${esc(q.id)}']=this.value">${esc(answers[q.id] || '')}</textarea>`;
   }
-  const figs = (q.figures || []).filter(f => f.url).map(f => `<img src="${esc(f.url)}" alt="figure" style="max-width:420px;border:1px solid var(--line)">`).join('');
+  const stemHtml = displayWithFigures(q.stem, q.figures || []);
   $('#qpage').innerHTML = `
     <div class="qnumrow">
       <span class="n">${qIdx + 1}</span>
       <label class="small"><input type="checkbox" ${flagged.includes(q.id) ? 'checked' : ''} onchange="flag('${esc(q.id)}',this.checked)"> Mark for Review</label>
       <span class="tag">${q.type === 'mc' ? 'MCQ' : 'FRQ'}</span>
     </div>
-    <div class="rendered" style="border:0;background:transparent;padding:0;font-size:15px">${displayText(q.stem)}</div>
-    ${figs ? `<div class="figs" style="margin:14px 0">${figs}</div>` : ''}
+    <div class="rendered" style="border:0;background:transparent;padding:0;font-size:15px">${stemHtml}</div>
     <div style="margin-top:16px">${body}</div>`;
+  // 题干 + 所有选项统一渲染，和导入页/教师端保持完全一致的 LaTeX / 表格 / 图片显示
   $$('#qpage .rendered').forEach(el => { if (window.renderMath) renderMath(el); });
   $('#qProgress').textContent = `Question ${globalIndex() + 1} of ${questions.length}`;
   $('#prevBtn').disabled = segIdx === 0 && qIdx === 0;
