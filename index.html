@@ -305,6 +305,15 @@ tbody tr:hover { background: #fafbff; }
             <div class="field"><label>每行一个：姓名,用户名（密码统一为 ApCalc@2026）</label><textarea id="bulkText" placeholder="张三,zhangsan&#10;李四,lisi"></textarea></div>
             <div class="btn-row"><button id="bulkSaveBtn" class="primary">批量创建</button><button id="bulkCancelBtn">取消</button></div>
           </div>
+          <div id="editStudentForm" style="display:none;margin-bottom:16px;border:1px solid var(--blue);background:var(--blue-soft);border-radius:12px;padding:14px">
+            <h3 style="margin-bottom:10px">编辑学生账号 <span id="editStuUid" class="muted" style="font-size:11px"></span></h3>
+            <div class="grid-3">
+              <div class="field"><label>姓名</label><input id="editStuName"></div>
+              <div class="field"><label>用户名（登录账号）</label><input id="editStuUsername" type="text" autocomplete="off"></div>
+              <div class="field"><label>新密码（留空=不修改）</label><input id="editStuPwd" type="text" placeholder="留空保持原密码"></div>
+            </div>
+            <div class="btn-row"><button id="saveEditBtn" class="primary">保存修改</button><button id="cancelEditBtn">取消</button></div>
+          </div>
           <div id="studentsList" class="list"></div>
         </section>
 
@@ -559,7 +568,7 @@ window.AP = {
   <script>
 // 老师端逻辑：门户切换 + 6 个工作区
 (() => {
-  const { $, $$, esc, fmt, toast, mdToHtml, mountMath, db, TBL, currentProfile, signIn, signOut, callFunction, uploadFile, publicUrl } = window.AP;
+  const { $, $$, esc, fmt, toast, mdToHtml, mountMath, db, TBL, currentProfile, currentUser, signIn, signOut, callFunction, uploadFile, publicUrl } = window.AP;
   let profile = null;
   let drafts = [], questions = [], students = [], exams = [], kps = [];
 
@@ -632,6 +641,23 @@ window.AP = {
         await callFunction('apcalCreateStudent', { name, username, password });
         toast('学生账号已创建'); $('#studentForm').style.display = 'none'; await loadAll();
       } catch (e) { toast('创建失败：' + e.message, 'error'); }
+    };
+    // 编辑学生
+    $('#cancelEditBtn').onclick = () => { $('#editStudentForm').style.display = 'none'; };
+    $('#saveEditBtn').onclick = async () => {
+      const uid = $('#editStuUid').dataset.uid;
+      const name = $('#editStuName').value.trim();
+      const username = $('#editStuUsername').value.trim();
+      const password = $('#editStuPwd').value;
+      if (!name || !username) return toast('姓名和用户名必填', 'error');
+      try {
+        const actor = await currentUser();
+        const payload = { actorUid: actor?.id || actor?.sub || actor?.uid, action: 'update', uid, name, username };
+        if (password) payload.password = password;
+        const res = await callFunction('apcalManageStudent', payload);
+        if (!res?.ok) throw new Error(res?.error || '修改失败');
+        toast('学生账号已更新'); $('#editStudentForm').style.display = 'none'; await loadAll();
+      } catch (e) { toast('修改失败：' + e.message, 'error'); }
     };
     $('#bulkStudentBtn').onclick = () => { $('#bulkForm').style.display = 'block'; $('#studentForm').style.display = 'none'; };
     $('#bulkCancelBtn').onclick = () => { $('#bulkForm').style.display = 'none'; };
@@ -740,9 +766,45 @@ window.AP = {
   function renderStudents() {
     const el = $('#studentsList');
     if (!students.length) { el.innerHTML = '<div class="empty">还没有学生，点「添加学生」创建账号</div>'; return; }
-    el.innerHTML = students.map(s => `<div class="row">
+    el.innerHTML = students.map(s => `<div class="row" data-uid="${esc(s.id)}">
       <div class="grow"><div class="title">${esc(s.name)}</div><div class="sub">${esc(s.username ?? '')}</div></div>
-      <span class="badge green">学生</span></div>`).join('');
+      <span class="badge green">学生</span>
+      <button class="stu-edit">编辑</button>
+      <button class="stu-del danger">删除</button>
+    </div>`).join('');
+    $$('.stu-edit', el).forEach(btn => {
+      btn.onclick = () => {
+        const row = btn.closest('.row');
+        const s = students.find(x => x.id === row.dataset.uid);
+        if (!s) return;
+        $('#editStuUid').dataset.uid = s.id;
+        $('#editStuUid').textContent = `（${esc(s.username ?? s.id)}）`;
+        $('#editStuName').value = s.name ?? '';
+        $('#editStuUsername').value = s.username ?? '';
+        $('#editStuPwd').value = '';
+        $('#studentForm').style.display = 'none';
+        $('#bulkForm').style.display = 'none';
+        $('#editStudentForm').style.display = 'block';
+        $('#editStudentForm').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      };
+    });
+    $$('.stu-del', el).forEach(btn => {
+      btn.onclick = async () => {
+        const row = btn.closest('.row');
+        const s = students.find(x => x.id === row.dataset.uid);
+        if (!s) return;
+        if (!confirm(`确定删除学生「${s.name}」（${s.username ?? ''}）吗？\n\n该学生的登录账号会被永久删除，无法找回；已提交的答卷成绩记录会保留。`)) return;
+        try {
+          const actor = await currentUser();
+          const res = await callFunction('apcalManageStudent', {
+            actorUid: actor?.id || actor?.sub || actor?.uid,
+            action: 'delete', uid: s.id,
+          });
+          if (!res?.ok) throw new Error(res?.error || '删除失败');
+          toast('学生账号已删除'); await loadAll();
+        } catch (e) { toast('删除失败：' + e.message, 'error'); }
+      };
+    });
   }
 
   // ---------- 题库草稿 ----------
