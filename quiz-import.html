@@ -596,8 +596,8 @@
     $('#kpModal').style.display='flex';
     try{
       const [draftRes,qRes]=await Promise.all([
-        db.from(TBL.drafts).select('stem_md,answer_md,question_type,status').eq('kp_id',kpId).order('created_at',{ascending:false}).limit(100),
-        db.from(TBL.questions).select('stem_md,answer_md,question_type').eq('kp_id',kpId).limit(100),
+        db.from(TBL.drafts).select('stem_md,options_json,answer_md,question_type,status').eq('kp_id',kpId).order('created_at',{ascending:false}).limit(100),
+        db.from(TBL.questions).select('stem_md,options_json,answer_md,question_type').eq('kp_id',kpId).limit(100),
       ]);
       if(draftRes.error)throw new Error(draftRes.error.message);
       const drafts=(draftRes.data||[]).map(q=>({...q,_where:'草稿'}));
