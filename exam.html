@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AP Practice Test</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="exam-style.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script src="https://static.cloudbase.net/cloudbase-js-sdk/3.11.2/cloudbase.full.js"></script>
+<script src="exam-lib.js"></script>
+</head>
+<body>
+<div id="loginView" class="intro loginbox">
+  <h2>AP Practice Test</h2>
+  <div class="col">
+    <input type="text" id="user" placeholder="用户名" autocomplete="username">
+    <input type="password" id="pass" placeholder="密码" autocomplete="current-password">
+    <button class="primary" onclick="doLogin()">登录并开始</button>
+    <div id="loginMsg" class="small" style="color:var(--red);min-height:18px"></div>
+    <div class="small muted">请输入老师给你的账号；考试过程中的答案会自动保存。</div>
+  </div>
+</div>
+
+<div id="introView" class="hidden">
+  <div class="intro">
+    <h2>AP Practice Test</h2>
+    <div class="item"><b>⏱ Timing</b><span class="muted">本套练习按真实 AP 考试计时。每部分独立倒计时，时间到会自动进入下一部分。</span></div>
+    <div class="item"><b>📊 Scores</b><span class="muted">提交后老师会批改；你可以用老师发放的反馈链接查看每道题的对错与得分。</span></div>
+    <div class="item"><b>♿ Assistive Technology</b><span class="muted">如需使用辅助技术，请在正式考试前熟悉本界面的操作方式。</span></div>
+    <div class="row" style="justify-content:flex-end"><button class="primary" onclick="startExam()">Next →</button></div>
+  </div>
+</div>
+
+<div id="examView" class="hidden">
+  <div class="exam-top">
+    <span class="sec" id="secLabel">Section I, Part A</span>
+    <span class="small muted" id="sectionProgress"></span>
+    <span class="timer" id="timer">60:00</span>
+    <button class="ghost" onclick="toggleDirections()">Directions</button>
+    <button class="ghost" id="hideBtn" onclick="toggleHide()">Hide</button>
+  </div>
+  <div class="exam-wrap">
+    <div id="directions" class="panel hidden small">
+      <b>Section I, Part A</b> — 选择题，不允许使用计算器。<br>
+      <b>Section I, Part B</b> — 选择题，允许使用计算器。<br>
+      <b>Section II, Part A</b> — 自由回答题，允许使用计算器。<br>
+      <b>Section II, Part B</b> — 自由回答题，不允许使用计算器。
+    </div>
+    <div class="qpage" id="qpage"></div>
+  </div>
+  <div class="exam-foot">
+    <button id="prevBtn" onclick="prevQ()">← Previous</button>
+    <span id="qProgress">Question 1 of 1</span>
+    <button id="nextBtn" class="primary" onclick="nextQ()">Next →</button>
+    <button id="submitBtn" class="primary hidden" onclick="submitExam()">提交试卷</button>
+  </div>
+</div>
+
+<div id="doneView" class="intro hidden">
+  <h2>已提交</h2>
+  <div class="muted" id="doneMsg">你的答卷已提交，老师批改后会生成反馈链接。</div>
+</div>
+<div id="toast" class="toast hidden"></div>
+<script>
+const $ = s => document.querySelector(s);
+let paperId = new URLSearchParams(location.search).get('paper') || '';
+let userToken = '', attemptToken = '', attemptId = '', paper = null, questions = [], plan = null;
+let answers = {}, flagged = [], segs = [], segIdx = 0, qIdx = 0, remain = 0, tick = null, startedAt = Date.now(), remainBySeg = {};
+
+function toast(msg) { $('#toast').textContent = msg; $('#toast').classList.remove('hidden'); setTimeout(() => $('#toast').classList.add('hidden'), 2500); }
+async function doLogin() {
+  $('#loginMsg').textContent = '';
+  if (!paperId) { $('#loginMsg').textContent = '链接缺少试卷编号'; return; }
+  try {
+    const r = await call('studentLogin', { username: $('#user').value.trim(), password: $('#pass').value });
+    userToken = r.token;
+    const p = await call('studentGetPaper', { paperId, token: userToken });
+    if (p.status === 'submitted') {
+      $('#loginView').classList.add('hidden'); $('#doneView').classList.remove('hidden');
+      $('#doneMsg').textContent = '这份试卷你已经提交过了。请向老师索取反馈链接查看成绩。';
+      return;
+    }
+    attemptToken = p.token; attemptId = p.attemptId; paper = p.paper; questions = p.questions || [];
+    plan = p.plan; answers = p.answers || {}; flagged = p.flagged || [];
+    buildSegments();
+    $('#loginView').classList.add('hidden'); $('#introView').classList.remove('hidden');
+  } catch (e) { $('#loginMsg').textContent = e.message; }
+}
+function buildSegments() {
+  if (plan && plan.length) {
+    segs = plan.map(s => ({
+      label: s.label, minutes: s.minutes,
+      qs: questions.filter(q => q.examPart === s.part),
+    }));
+    // 题库不足补齐的题可能不在对应分区，放进最后一段
+    const assigned = new Set(segs.flatMap(s => s.qs.map(q => q.id)));
+    const leftovers = questions.filter(q => !assigned.has(q.id));
+    if (leftovers.length) segs[segs.length - 1].qs.push(...leftovers);
+  } else {
+    const mins = Math.max(20, questions.reduce((n, q) => n + (q.type === 'mc' ? 2 : 15), 0));
+    segs = [{ label: 'AP Practice Test', minutes: mins, qs: questions.slice() }];
+  }
+}
+function startExam() {
+  $('#introView').classList.add('hidden'); $('#examView').classList.remove('hidden');
+  startedAt = Date.now(); segIdx = 0; qIdx = 0; remainBySeg = {};
+  renderQuestion(); startTimer();
+}
+function curQs() { return (segs[segIdx] || {}).qs || []; }
+function curQ() { return curQs()[qIdx]; }
+function startTimer() {
+  clearInterval(tick);
+  remain = remainBySeg[segIdx] != null ? remainBySeg[segIdx] : ((segs[segIdx] || {}).minutes * 60 || 1800);
+  paintTimer();
+  tick = setInterval(() => {
+    remain--; remainBySeg[segIdx] = remain; paintTimer();
+    if (remain <= 0) {
+      if (segIdx < segs.length - 1) { segIdx++; qIdx = 0; save(); renderQuestion(); startTimer(); toast('本部分时间到，已进入下一部分'); }
+      else { toast('考试时间到，正在提交'); submitExam(true); }
+    }
+  }, 1000);
+}
+function paintTimer() {
+  $('#timer').textContent = mmss(remain);
+  $('#timer').classList.toggle('low', remain < 300);
+}
+function toggleDirections() { $('#directions').classList.toggle('hidden'); }
+function toggleHide() {
+  $('#qpage').classList.toggle('hidden');
+  $('#hideBtn').textContent = $('#qpage').classList.contains('hidden') ? 'Show' : 'Hide';
+}
+function renderQuestion() {
+  const q = curQ(), list = curQs();
+  if (!q) return;
+  $('#secLabel').textContent = segs[segIdx].label;
+  $('#sectionProgress').textContent = `第 ${segIdx + 1} / ${segs.length} 部分`;
+  let body = '';
+  if (q.type === 'mc') {
+    body = (q.choices || []).map(c => {
+      const lab = c.label || 'A';
+      return `<div class="opt ${answers[q.id] === lab ? 'sel' : ''}" onclick="pick('${esc(q.id)}','${esc(lab)}')">
+        <span class="ltr">${esc(lab)}</span><span>${displayText(c.text)}</span></div>`;
+    }).join('');
+  } else {
+    body = `<textarea id="frqAnswer" placeholder="在此输入你的解答（支持 LaTeX，如 $x^2$）" oninput="answers['${esc(q.id)}']=this.value">${esc(answers[q.id] || '')}</textarea>`;
+  }
+  const figs = (q.figures || []).filter(f => f.url).map(f => `<img src="${esc(f.url)}" alt="figure" style="max-width:420px;border:1px solid var(--line)">`).join('');
+  $('#qpage').innerHTML = `
+    <div class="qnumrow">
+      <span class="n">${qIdx + 1}</span>
+      <label class="small"><input type="checkbox" ${flagged.includes(q.id) ? 'checked' : ''} onchange="flag('${esc(q.id)}',this.checked)"> Mark for Review</label>
+      <span class="tag">${q.type === 'mc' ? 'MCQ' : 'FRQ'}</span>
+    </div>
+    <div class="rendered" style="border:0;background:transparent;padding:0;font-size:15px">${displayText(q.stem)}</div>
+    ${figs ? `<div class="figs" style="margin:14px 0">${figs}</div>` : ''}
+    <div style="margin-top:16px">${body}</div>`;
+  $$('#qpage .rendered').forEach(el => { if (window.renderMath) renderMath(el); });
+  $('#qProgress').textContent = `Question ${globalIndex() + 1} of ${questions.length}`;
+  $('#prevBtn').disabled = segIdx === 0 && qIdx === 0;
+  const last = segIdx === segs.length - 1 && qIdx === curQs().length - 1;
+  $('#nextBtn').classList.toggle('hidden', last);
+  $('#submitBtn').classList.toggle('hidden', !last);
+}
+function $$(s) { return Array.from(document.querySelectorAll(s)); }
+function globalIndex() {
+  let n = 0;
+  for (let i = 0; i < segIdx; i++) n += segs[i].qs.length;
+  return n + qIdx;
+}
+function pick(id, lab) { answers[id] = lab; renderQuestion(); }
+function flag(id, on) { if (on) { if (!flagged.includes(id)) flagged.push(id); } else flagged = flagged.filter(x => x !== id); }
+function save() {
+  if (!attemptToken) return;
+  call('studentSave', { attemptId, token: attemptToken, answers, flagged }).catch(() => {});
+}
+function nextQ() {
+  save();
+  if (qIdx < curQs().length - 1) qIdx++;
+  else if (segIdx < segs.length - 1) { segIdx++; qIdx = 0; startTimer(); }
+  renderQuestion();
+}
+function prevQ() {
+  save();
+  if (qIdx > 0) qIdx--;
+  else if (segIdx > 0) { segIdx--; qIdx = Math.max(0, segs[segIdx].qs.length - 1); startTimer(); }
+  renderQuestion();
+}
+async function submitExam(auto = false) {
+  if (!auto && !confirm('确定提交试卷？提交后不能修改答案。')) return;
+  clearInterval(tick);
+  save();
+  try {
+    await call('studentSubmit', {
+      attemptId, token: attemptToken, answers,
+      durationSeconds: Math.round((Date.now() - startedAt) / 1000),
+    });
+    $('#examView').classList.add('hidden'); $('#doneView').classList.remove('hidden');
+    $('#doneMsg').textContent = auto ? '考试时间到，系统已自动提交。老师批改后会发放反馈链接。' : '你的答卷已提交，老师批改后会生成反馈链接。';
+  } catch (e) { toast('提交失败：' + e.message); }
+}
+</script>
+</body>
+</html>
