@@ -42,6 +42,9 @@
   .md-table th { background: #eef2fb; font-weight: 600; }
   .code-tools { display: flex; justify-content: flex-end; gap: 6px; }
   button.small { padding: 3px 8px; font-size: 12px; }
+  .kp-pick { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: #667; }
+  .kp-pick select { max-width: 190px; }
+  .kp-add { background: #eaf3ff; color: #2e7dff; font-weight: 600; }
   .modal { position: fixed; inset: 0; background: #0007; display: flex; align-items: center; justify-content: center; z-index: 50; }
   .modal.hidden { display: none; }
   .modal-box { background: #fff; border-radius: 8px; padding: 18px; width: min(720px, 92vw); max-height: 88vh; overflow: auto; }
@@ -82,7 +85,6 @@
       <div class="row">
         <b>章节目录</b>
         <span id="outlineSrc" style="font-size:12px;color:#889"></span>
-        <button class="ghost" onclick="showSectionQuestions()">查看选中节题目</button>
       </div>
       <div id="outlineBox" class="outline">加载中…</div>
     </div>
@@ -135,6 +137,20 @@
   </div>
 </div>
 
+<!-- 新增知识点弹窗 -->
+<div id="kpModal" class="modal hidden" onclick="if(event.target===this) closeKpModal()">
+  <div class="modal-box" style="width:min(440px,92vw)">
+    <div class="row"><b>添加新知识点</b><button class="ghost" style="margin-left:auto" onclick="closeKpModal()">关闭</button></div>
+    <label>知识点名称（将加入当前节：<span id="kpModalSection">—</span>）</label>
+    <input type="text" id="kpModalName" placeholder="例如：极限的ε-δ定义" style="width:100%;box-sizing:border-box"
+           onkeydown="if(event.key==='Enter') saveKpModal()">
+    <div class="row" style="margin-top:12px">
+      <button class="primary" onclick="saveKpModal()">确定</button>
+      <span id="kpModalMsg" style="font-size:13px;color:#c33"></span>
+    </div>
+  </div>
+</div>
+
 <script src="https://static.cloudbase.net/cloudbase-js-sdk/3.11.2/cloudbase.full.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
@@ -167,6 +183,8 @@ function localOutline() {
   }));
 }
 const STORE = { draft: [], lib: [] };
+// 知识点缓存：sectionId -> [{id, name}]，由 loadKnowledgePoints 填充
+let KP_CACHE = {};
 
 // ---------- 基础 ----------
 function setStatus(t) { $('#status').textContent = t; }
@@ -569,6 +587,9 @@ function cardHtml(m, i) {
         <option value="">未分配节</option>${sectionOpts(d.chapterId, d.sectionId)}
       </select>
       ${reviewChk}
+      ${m === 'lib' ? `<span class="kp-pick">知识点
+        <select onchange="onKpChange(${i}, this.value)">${kpOptionsHtml(d)}</select>
+      </span>` : ''}
       ${actionBtn}
     </div>
 
@@ -691,9 +712,93 @@ async function loadLibrary() {
   try {
     const { questions } = await call('listQuestions', params);
     STORE.lib = questions;
+    await loadKnowledgePoints();
     renderList('lib');
   } catch (e) {
     alert('查询失败：' + e.message);
+  }
+}
+
+// 载入全部知识点，按节缓存
+async function loadKnowledgePoints() {
+  try {
+    const { points } = await call('knowledgePoints', { action: 'list' });
+    KP_CACHE = {};
+    (points || []).forEach(p => {
+      (KP_CACHE[p.sectionId] = KP_CACHE[p.sectionId] || []).push({ id: p.id, name: p.name });
+    });
+  } catch (e) {
+    console.warn('知识点加载失败', e);
+  }
+}
+
+// 题目归属的节：优先题目自身的节，回退到题库筛选选中的节
+function kpSectionOf(d) {
+  return d.sectionId || $('#libSection').value || null;
+}
+
+// 每题知识点下拉的 HTML
+function kpOptionsHtml(d) {
+  const cur = d.knowledgePoint && d.knowledgePoint.id ? d.knowledgePoint.id : '';
+  const sid = kpSectionOf(d);
+  const pts = (sid && KP_CACHE[sid]) || [];
+  let html = `<option value="" ${cur ? '' : 'selected'}>无知识点</option>`;
+  html += pts.map(p => `<option value="${esc(p.id)}" ${cur === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
+  html += `<option value="__add__" class="kp-add">＋ 添加新知识点</option>`;
+  return html;
+}
+
+// 下拉change：选已有→立即分配；选“添加新知识点”→弹窗
+async function onKpChange(i, value) {
+  const d = STORE.lib[i];
+  if (value === '__add__') { openKpModal(i); return; }
+  const kpId = value || null;
+  try {
+    await call('updateQuestion', { id: d.id, patch: { knowledgePointId: kpId } });
+    d.knowledgePoint = kpId
+      ? { id: kpId, name: (Object.values(KP_CACHE).flat().find(p => p.id === kpId) || {}).name || '' }
+      : null;
+    renderList('lib');
+  } catch (e) {
+    alert('分配知识点失败：' + e.message);
+    renderList('lib');
+  }
+}
+
+let kpCtx = null;
+function openKpModal(i) {
+  const d = STORE.lib[i];
+  const sid = kpSectionOf(d);
+  if (!sid) { alert('请先为该题分配节，或在上方筛选中选中章和节'); return; }
+  kpCtx = { i, sectionId: sid };
+  const ch = outline.find(c => (c.sections || []).some(s => s.id === sid));
+  const sec = ch && (ch.sections || []).find(s => s.id === sid);
+  $('#kpModalSection').textContent = sec ? sec.no + ' ' + sec.title_zh : sid;
+  $('#kpModalName').value = '';
+  $('#kpModalMsg').textContent = '';
+  $('#kpModal').classList.remove('hidden');
+  $('#kpModalName').focus();
+}
+function closeKpModal() { $('#kpModal').classList.add('hidden'); kpCtx = null; }
+
+async function saveKpModal() {
+  if (!kpCtx) return;
+  const name = $('#kpModalName').value.trim();
+  if (!name) { $('#kpModalMsg').textContent = '请输入知识点名称'; return; }
+  $('#kpModalMsg').textContent = '';
+  try {
+    const { point, existed } = await call('knowledgePoints', { action: 'add', sectionId: kpCtx.sectionId, name });
+    // 刷新缓存
+    (KP_CACHE[kpCtx.sectionId] = KP_CACHE[kpCtx.sectionId] || []).push({ id: point.id, name: point.name });
+    const idx = kpCtx.i, sid = kpCtx.sectionId;
+    closeKpModal();
+    // 把新知识点分配给当前题
+    await call('updateQuestion', { id: STORE.lib[idx].id, patch: { knowledgePointId: point.id, sectionId: STORE.lib[idx].sectionId || sid } });
+    STORE.lib[idx].knowledgePoint = { id: point.id, name: point.name };
+    if (!STORE.lib[idx].sectionId) STORE.lib[idx].sectionId = sid;
+    renderList('lib');
+  } catch (e) {
+    $('#kpModalMsg').textContent = '保存失败：' + e.message;
   }
 }
 
@@ -713,6 +818,7 @@ async function saveRow(i) {
         number: d.number,
         type: d.type,
         status: d.status,
+        knowledgePointId: d.knowledgePoint ? d.knowledgePoint.id : null,
       },
     });
     alert('已保存');
