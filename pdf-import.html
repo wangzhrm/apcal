@@ -35,6 +35,14 @@
   .outline .sec:hover { background: #f0f6ff; color: #2e7dff; }
   .outline .sec.sel { color: #2e7dff; font-weight: 600; background: #eaf3ff; }
   .outline .cnt { font-weight: 400; color: #889; font-size: 12px; margin-left: 6px; }
+  .rendered { background: #fafbff; border: 1px solid #e3e7f0; border-radius: 6px; padding: 10px 12px; margin: 8px 0; line-height: 1.6; white-space: pre-wrap; }
+  .rendered.answer { border-color: #d5e8d5; background: #f8fdf8; }
+  .code-tools { display: flex; justify-content: flex-end; gap: 6px; }
+  button.small { padding: 3px 8px; font-size: 12px; }
+  .modal { position: fixed; inset: 0; background: #0007; display: flex; align-items: center; justify-content: center; z-index: 50; }
+  .modal-box { background: #fff; border-radius: 8px; padding: 18px; width: min(720px, 92vw); max-height: 88vh; overflow: auto; }
+  .modal-box textarea { min-height: 150px; font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+  .modal-box label { display: block; margin: 10px 0 4px; font-weight: 600; font-size: 13px; }
 </style>
 </head>
 <body>
@@ -47,17 +55,6 @@
 </header>
 
 <main>
-  <!-- 登录面板 -->
-  <div class="panel" id="loginPanel">
-    <div class="row"><b>登录题库</b><span style="font-size:12px;color:#889">本环境匿名身份无权调用云函数，请使用账号登录</span></div>
-    <div class="row">
-      <input type="text" id="loginUser" placeholder="用户名" value="wangzhrm" />
-      <input type="password" id="loginPass" placeholder="密码" value="ApCalc@2026" />
-      <button class="primary" id="loginBtn" onclick="doLogin()">登录</button>
-      <span id="loginMsg" style="font-size:13px;color:#c33"></span>
-    </div>
-  </div>
-
   <!-- 导入页 -->
   <section id="import">
     <div class="panel">
@@ -121,6 +118,19 @@
   </section>
 </main>
 
+<!-- 源码编辑弹窗 -->
+<div id="codeModal" class="modal hidden">
+  <div class="modal-box">
+    <div class="row"><b id="codeModalTitle">编辑源码</b><button class="ghost" style="margin-left:auto" onclick="closeCodeModal()">关闭</button></div>
+    <label id="codeModalHint">支持 LaTeX</label>
+    <textarea id="codeModalText" spellcheck="false"></textarea>
+    <div class="row" style="margin-top:12px">
+      <button class="primary" onclick="saveCodeModal()">保存</button>
+      <span id="codeModalMsg" style="font-size:13px;color:#c33"></span>
+    </div>
+  </div>
+</div>
+
 <script src="https://static.cloudbase.net/cloudbase-js-sdk/3.11.2/cloudbase.full.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
@@ -168,7 +178,9 @@ function renderMath(el) {
   renderMathInElement(el, {
     delimiters: [
       { left: '$$', right: '$$', display: true },
+      { left: '\\[', right: '\\]', display: true },
       { left: '$', right: '$', display: false },
+      { left: '\\(', right: '\\)', display: false },
     ],
     throwOnError: false,
   });
@@ -182,81 +194,63 @@ async function pool(items, limit, fn) {
   await Promise.all(workers);
 }
 
-// 鉴权失败（匿名 / 登录已失效）识别：这类错误不能靠内置目录掩盖
+// 鉴权失败识别
 function isAuthError(e) {
   const code = String((e && (e.code || e.name)) || '');
   const msg = String((e && e.message) || e || '');
   return code === 'EXCEED_AUTHORITY' || /EXCEED_AUTHORITY|403|granted authority|权限不足/i.test(msg);
 }
 
-async function currentUser() {
-  try {
-    const r = await app.auth.getSession();
-    return (r && r.data && r.data.session && r.data.session.user) || null;
-  } catch (e) { return null; }
-}
+// 凭据已内置，页面自动登录，无需手动输入
+const LOGIN_USER = 'wangzhrm';
+const LOGIN_PASS = 'ApCalc@2026';
 
-// 显示登录框并用内置目录兜底，页面可用但明确标注未登录
-function showLogin(msg) {
-  $('#loginPanel').classList.remove('hidden');
-  if (msg) $('#loginMsg').textContent = msg;
-  outline = localOutline();
-  renderOutline();
-  fillChapterSelect($('#chapterSel'));
-  fillChapterSelect($('#libChapter'), { all: true });
-  fillSectionSelect($('#sectionSel'), '');
-  fillSectionSelect($('#libSection'), '', { all: true });
-  onScopeChange();
-  $('#outlineSrc').textContent = '来源：内置目录（登录后从云端同步）';
-  setStatus('未登录');
-}
-
-async function doLogin() {
-  $('#loginMsg').textContent = '';
-  $('#loginBtn').disabled = true;
-  try {
-    // 先清掉可能残留的匿名 session（旧版页面遗留）
-    try { await app.auth.signOut(); } catch (_) {}
-    await app.auth.signInWithPassword({
-      username: $('#loginUser').value.trim(),
-      password: $('#loginPass').value,
-    });
-    // 真正的验证：能否调用云函数。SDK 在密码错误时也可能 resolve
-    const ok = await loadData();
-    if (!ok) throw new Error('账号或密码不正确，或该账号无权限');
-  } catch (e) {
-    $('#loginMsg').textContent = '登录失败：' + (e.message || e);
-  } finally {
-    $('#loginBtn').disabled = false;
-  }
+async function ensureLogin() {
+  // 每次都用内置账号重新登录，彻底清掉可能残留的匿名 session
+  try { await app.auth.signOut(); } catch (_) {}
+  await app.auth.signInWithPassword({ username: LOGIN_USER, password: LOGIN_PASS });
+  return true;
 }
 
 async function init() {
-  setStatus('检查登录态…');
-  // 不信任本地 session，直接用云函数调用结果判定登录态
-  await loadData();
+  setStatus('登录中…');
+  await loadData(true);
 }
 
-// 返回 true=云端已连接；false=需要登录
-async function loadData() {
+// 返回 true=云端已连接；false=鉴权失败
+async function loadData(allowRelogin = false) {
   setStatus('连接中…');
+  if (allowRelogin) {
+    try { await ensureLogin(); } catch (e) { log('自动登录异常：' + (e.message || e)); }
+  }
   let res = null;
   try {
     res = await call('getOutline');
   } catch (e) {
     if (isAuthError(e)) {
-      // 多为旧版遗留的匿名 session：清除并强制重新登录，不再假装已连接
-      try { await app.auth.signOut(); } catch (_) {}
-      showLogin('登录已失效或当前为匿名身份，请重新登录');
-      log('云端拒绝访问（EXCEED_AUTHORITY），已退出并要求重新登录');
-      return false;
+      // 若本次调用鉴权失败，强制重新登录后再试一次
+      if (allowRelogin) {
+        try {
+          await ensureLogin();
+          res = await call('getOutline');
+        } catch (e2) {
+          log('自动重新登录仍失败：' + (e2.message || e2));
+          setStatus('鉴权失败：请检查内置账号密码');
+          outline = localOutline();
+          renderOutline();
+          return false;
+        }
+      } else {
+        setStatus('鉴权失败，请刷新页面');
+        return false;
+      }
+    } else {
+      log('云端目录读取失败，改用内置目录：' + (e.message || e));
     }
-    log('云端目录读取失败，改用内置目录：' + (e.message || e));
   }
   const fromCloud = !!(res && Array.isArray(res.chapters) && res.chapters.length);
   outline = fromCloud ? res.chapters : localOutline();
   const secCount = outline.reduce((n, c) => n + (c.sections ? c.sections.length : 0), 0);
-  $('#loginPanel').classList.add('hidden');
   $('#outlineSrc').textContent = fromCloud ? '来源：CloudBase' : '来源：内置目录（云端不可用时）';
   renderOutline();
   fillChapterSelect($('#chapterSel'));
@@ -410,9 +404,13 @@ async function runImport() {
         log(`第 ${p} 页：识别 ${questions.length} 题`);
       } catch (e) {
         if (isAuthError(e)) {
-          log('登录已失效，请重新登录后再识别');
-          try { await app.auth.signOut(); } catch (_) {}
-          showLogin('登录已失效，请重新登录');
+          log('登录已失效，正在自动重新登录…');
+          try {
+            await ensureLogin();
+            log('已重新登录，请再次点击开始识别');
+          } catch (_) {
+            log('自动重新登录失败，请刷新页面');
+          }
           return;
         }
         log(`第 ${p} 页失败：${e.message}`);
@@ -447,16 +445,26 @@ function cardHtml(m, i) {
     `<option value="${p}" ${d.examPart === p ? 'selected' : ''}>${p === 'unassigned' ? '未分类' : p}</option>`).join('');
 
   const answerSrc = d.answer_source === 'ai' ? 'AI 答案' : d.answer_source === 'manual' ? '手动修改' : '无答案';
+  // 题干/答案的源码按钮：一键复制、弹窗编辑
+  const stemBtns = `<span class="code-tools">
+      <button class="ghost small" onclick="copyCode('${m}', ${i}, 'stem')" title="复制题干源码">复制代码</button>
+      <button class="ghost small" onclick="openCodeModal('${m}', ${i}, 'stem')" title="编辑题干源码">编辑代码</button>
+    </span>`;
+  const ansBtns = `<span class="code-tools">
+      <button class="ghost small" onclick="copyCode('${m}', ${i}, 'answer')" title="复制答案源码">复制代码</button>
+      <button class="ghost small" onclick="openCodeModal('${m}', ${i}, 'answer')" title="编辑答案源码">编辑代码</button>
+    </span>`;
 
   const choicesHtml = d.type === 'mc'
-    ? `<div>${d.choices.map(c => `
+    ? `<div class="row"><b>选项</b></div>
+       <div>${d.choices.map(c => `
         <label class="choice">
           <input type="radio" name="ans-${id}" ${d.answer_mc === c.label ? 'checked' : ''}
                  onchange="edit('${m}', ${i}, 'answer_mc', '${c.label}')">
           ${esc(c.label)}. <span>${esc(c.text)}</span>
         </label>`).join('')}</div>`
-    : `<label>标准答案（可编辑，支持 LaTeX）</label>
-       <textarea oninput="edit('${m}', ${i}, 'answer_text', this.value)">${esc(d.answer_text)}</textarea>`;
+    : `<div class="row"><b>答案</b>${ansBtns}</div>
+       <div class="rendered answer">${esc(d.answer_text) || '<span style="color:#99a">（无答案）</span>'}</div>`;
 
   const figs = d.figures.map((f, j) => `
     <div>
@@ -492,19 +500,12 @@ function cardHtml(m, i) {
       ${actionBtn}
     </div>
 
-    <label>题干（可编辑，支持 $LaTeX$）</label>
-    <textarea oninput="edit('${m}', ${i}, 'stem', this.value); previewStem(this)">${esc(d.stem)}</textarea>
-    <div class="preview">${esc(d.stem)}</div>
+    <div class="row"><b>题干</b>${stemBtns}</div>
+    <div class="rendered">${esc(d.stem)}</div>
 
     ${choicesHtml}
     ${figs ? `<div class="figs">${figs}</div>` : ''}
   </div>`;
-}
-
-function previewStem(el) {
-  const p = el.nextElementSibling;
-  p.textContent = el.value;
-  renderMath(p);
 }
 
 function mountGraphs(id, d) {
@@ -515,6 +516,66 @@ function mountGraphs(id, d) {
     const calc = Desmos.GraphingCalculator(el, { expressions: false, settingsMenu: false, keypad: false });
     f.codeSpec.expressions.forEach((latex, k) => calc.setExpression({ id: `e${k}`, latex }));
   });
+}
+
+// ---------- 源码：复制 / 弹窗编辑 ----------
+function sourceOf(m, i, kind) {
+  const d = STORE[m][i];
+  return kind === 'answer' ? (d.answer_text || '') : (d.stem || '');
+}
+
+async function copyCode(m, i, kind) {
+  const text = sourceOf(m, i, kind);
+  const label = kind === 'answer' ? '答案' : '题干';
+  try {
+    await navigator.clipboard.writeText(text);
+    log(`已复制${label}源码`);
+  } catch (e) {
+    // 降级方案：textarea + execCommand
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    log(ok ? `已复制${label}源码` : '复制失败，请手动选择');
+  }
+}
+
+let codeCtx = null;
+function openCodeModal(m, i, kind) {
+  codeCtx = { m, i, kind };
+  const isAnswer = kind === 'answer';
+  $('#codeModalTitle').textContent = isAnswer ? '编辑答案源码' : '编辑题干源码';
+  $('#codeModalHint').textContent = isAnswer
+    ? '自由题答案源码，支持 $LaTeX$ / $$…$$。选择题答案请直接点选项修改。'
+    : '题干源码，支持 $LaTeX$ / $$…$$。';
+  $('#codeModalText').value = sourceOf(m, i, kind);
+  $('#codeModalMsg').textContent = '';
+  $('#codeModal').classList.remove('hidden');
+  $('#codeModalText').focus();
+}
+
+function closeCodeModal() {
+  $('#codeModal').classList.add('hidden');
+  codeCtx = null;
+}
+
+function saveCodeModal() {
+  if (!codeCtx) return;
+  const { m, i, kind } = codeCtx;
+  const value = $('#codeModalText').value;
+  if (kind === 'answer') {
+    const d = STORE[m][i];
+    if (d.type !== 'mc') edit(m, i, 'answer_text', value);
+    else $('#codeModalMsg').textContent = '选择题答案请直接点选项修改';
+  } else {
+    edit(m, i, 'stem', value);
+  }
+  closeCodeModal();
+  renderList(m);
 }
 
 // ---------- 编辑 ----------
