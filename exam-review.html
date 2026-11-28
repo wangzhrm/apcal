@@ -118,7 +118,7 @@ function renderDetail() {
     const ans = d.answers[q.id];
     const choiceText = (q.choices || []).find(c => c.label === String(ans || '').replace(/[^A-Da-d]/g, '').toUpperCase());
     const shownAns = q.type === 'mc' ? ((ans || '—') + (choiceText ? '. ' + choiceText.text : '')) : (ans || '（空白）');
-    const figures = (q.figures || []).filter(f => f.url).map(f => `<img src="${esc(f.url)}" alt="figure">`).join('');
+    const stemHtml = displayWithFigures(q.stem, q.figures || []);
     return `<div class="qcard">
       <div class="row">
         <b>第 ${i + 1} 题</b>
@@ -127,8 +127,7 @@ function renderDetail() {
         <span class="badge ${got + 1e-9 >= mx ? 'ok' : 'bad'}">${got} / ${mx}</span>
         <span class="muted small">${s.gradeSource === 'ai' ? 'AI 初评' : s.gradeSource === 'teacher' ? '老师修改' : '自动判定'}</span>
       </div>
-      <div class="rendered">${displayText(q.stem)}</div>
-      ${figures ? `<div class="figs">${figures}</div>` : ''}
+      <div class="rendered">${stemHtml}</div>
       <div class="small"><b>正确答案：</b><span class="rendered" style="display:inline-block;padding:4px 8px">${displayText(q.type === 'mc' ? (s.correctAnswer || '—') : (s.correctAnswer || '（见参考答案）'))}</span></div>
       <div class="small"><b>学生答案：</b><span class="rendered" style="display:inline-block;padding:4px 8px">${displayText(shownAns)}</span></div>
       <div class="row">
