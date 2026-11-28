@@ -119,13 +119,14 @@
       <!-- PDF 导入 -->
       <section class="panel active" id="tab-pdf">
         <div class="workspace">
-          <div class="info"><b>工作原理：</b>整本 PDF 逐页渲染成图片，每 6 页为一批交给千问 AI 识别题目，AI 自动判断章节 / 小节 / 知识点并建档，无答案的题自动生成答案。结果先进「草稿」供你校验。几百页也能处理，中途可暂停、刷新后可续传。</div>
+          <div class="info"><b>工作原理：</b>整本 PDF 逐页渲染成图片，每 6 页为一批交给千问 AI 识别题目，AI 自动判断章节 / 小节 / 知识点并建档，无答案的题自动生成答案，并自动判定 <b>BC 专属</b> 与 <b>Section I-A / I-B / II-A / II-B</b> 考试分区标签。结果先进「草稿」供你校验。几百页也能处理，中途可暂停、刷新后可续传。</div>
           <div class="grid-4" style="margin-bottom:16px">
             <div class="stat"><div class="n" id="sKp">0</div><div class="l">知识点</div></div>
             <div class="stat"><div class="n" id="sDraft">0</div><div class="l">待校验草稿</div></div>
             <div class="stat"><div class="n" id="sQ">0</div><div class="l">正式题库</div></div>
             <div class="stat"><div class="n" id="sBatch">—</div><div class="l">当前批次</div></div>
           </div>
+          <div class="hint" id="tagStat" style="margin-bottom:12px">考试分区标签统计加载中…</div>
 
           <div class="drop" id="dropZone">
             <div class="big">📄</div>
@@ -167,10 +168,14 @@
             <div class="field"><label>章节</label><input id="genChapter" placeholder="如：Chapter 6 Techniques of Integration"></div>
             <div class="field"><label>小节</label><input id="genSection" placeholder="如：6.1 Integration by Parts"></div>
           </div>
-          <div class="grid-3">
+          <div class="grid-2">
             <div class="field"><label>知识点</label><input id="genKp" placeholder="如：分部积分法"></div>
-            <div class="field"><label>题型</label><select id="genType"><option value="">不限</option><option value="MCQ">MCQ 单选</option><option value="FRQ">FRQ 自由作答</option></select></div>
             <div class="field"><label>数量</label><input id="genCount" type="number" value="5" min="1" max="30"></div>
+          </div>
+          <div class="grid-3">
+            <div class="field"><label>题型</label><select id="genType"><option value="">不限</option><option value="MCQ">MCQ 单选</option><option value="FRQ">FRQ 自由作答</option></select></div>
+            <div class="field"><label>考试分区（指定后必须遵守）</label><select id="genSectionTag"><option value="">由 AI 判断</option><option value="I-A">I-A · MCQ 无计算器</option><option value="I-B">I-B · MCQ 用计算器</option><option value="II-A">II-A · FRQ 用计算器</option><option value="II-B">II-B · FRQ 无计算器</option></select></div>
+            <div class="field"><label>BC 专属</label><select id="genBc"><option value="">由 AI 判断</option><option value="true">只要 BC 专属题</option><option value="false">只要 AB 也考的题</option></select></div>
           </div>
           <div class="btn-row"><button id="genBtn" class="primary">生成题目</button><span class="muted" id="genHint"></span></div>
           <div id="genResult" style="margin-top:18px"></div>
@@ -180,9 +185,15 @@
       <!-- 草稿校验 -->
       <section class="panel" id="tab-drafts">
         <div class="workspace">
-          <div class="info">按知识点分组展示待校验草稿。<b>批量入库</b>会把有答案的草稿转入正式题库并标记为已通过；你也可以逐题编辑后再入库。</div>
+          <div class="info">按知识点分组展示待校验草稿。<b>批量入库</b>会把有答案的草稿转入正式题库并标记为已通过；你也可以逐题编辑后再入库。每题已带 BC 专属与考试分区标签，可手动修正。</div>
+          <div class="grid-3" style="margin-bottom:12px">
+            <div class="field"><label>按考试分区筛选</label><select id="filterSection"><option value="">全部分区</option><option value="I-A">I-A · MCQ 无计算器</option><option value="I-B">I-B · MCQ 用计算器</option><option value="II-A">II-A · FRQ 用计算器</option><option value="II-B">II-B · FRQ 无计算器</option><option value="__none__">未标注</option></select></div>
+            <div class="field"><label>按 BC 专属筛选</label><select id="filterBc"><option value="">全部</option><option value="true">仅 BC 专属</option><option value="false">仅 AB 也考</option></select></div>
+            <div class="field"><label>补标签范围</label><select id="tagScope"><option value="drafts">仅待校验草稿</option><option value="all">草稿 + 正式题库</option><option value="questions">仅正式题库</option></select></div>
+          </div>
           <div class="btn-row" style="margin-bottom:14px">
             <button id="approveAllBtn" class="green">✓ 批量入库（所有有答案的草稿）</button>
+            <button id="aiTagBtn" class="primary">🤖 AI 补全标签</button>
             <button id="refreshDraftBtn">刷新列表</button>
             <span class="muted" id="draftStat"></span>
           </div>
@@ -237,6 +248,14 @@
   const $ = (s, r=document) => r.querySelector(s);
   const $$ = (s, r=document) => Array.from(r.querySelectorAll(s));
   const esc = s => String(s??'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const SECTIONS = ['I-A','I-B','II-A','II-B'];
+  const SECTION_LABEL = {'I-A':'I-A · MCQ 无计算器','I-B':'I-B · MCQ 用计算器','II-A':'II-A · FRQ 用计算器','II-B':'II-B · FRQ 无计算器'};
+  function sectionOptions(selected){return `<option value="">未标注</option>`+SECTIONS.map(s=>`<option value="${s}"${selected===s?' selected':''}>${SECTION_LABEL[s]}</option>`).join('');}
+  function tagBadges(d){
+    const bc = d.is_bc_only ? '<span class="badge red">BC 专属</span>' : '<span class="badge">AB+BC</span>';
+    const sec = d.exam_section ? `<span class="badge green">${esc(SECTION_LABEL[d.exam_section]||d.exam_section)}</span>` : '<span class="badge amber">未标注分区</span>';
+    return bc+sec+(d.tag_reason?`<span class="muted" style="font-size:11px" title="${esc(d.tag_reason)}">${esc(d.tag_reason.slice(0,18))}</span>`:'');
+  }
   function toast(msg,type='info'){const b=$('#toast');b.textContent=msg;b.className='toast show '+type;clearTimeout(b._t);b._t=setTimeout(()=>b.className='toast',3400);}
   function logLine(msg,cls=''){const l=$('#runLog');const t=new Date().toLocaleTimeString('zh-CN',{hour12:false});l.insertAdjacentHTML('beforeend',`<span class="${cls}">[${t}] ${esc(msg)}</span>\n`);l.scrollTop=l.scrollHeight;}
   function renderMath(el){if(!el)return;$$('.math-block',el).forEach(n=>{let raw=n.textContent.trim();raw=raw.replace(/^\\\(|\\\)$/g,'').replace(/^\\\[|\\\]$/g,'').trim();try{katex.render(raw,n,{displayMode:n.dataset.display==='1',throwOnError:false,strict:false});}catch(_){}});}
@@ -296,7 +315,12 @@
 
   // ========== 统计 ==========
   async function refreshStats(){
-    try{const s=await callAI({action:'stats'});$('#sKp').textContent=s.knowledgePoints;$('#sDraft').textContent=s.pending;$('#sQ').textContent=s.questions;}catch(e){}
+    try{
+      const s=await callAI({action:'stats'});
+      $('#sKp').textContent=s.knowledgePoints;$('#sDraft').textContent=s.pending;$('#sQ').textContent=s.questions;
+      const parts=(s.sections||[]).map(x=>`${x.section} ${x.drafts+x.questions}题`).join(' · ');
+      $('#tagStat').innerHTML=`<b>考试分区标签：</b>${esc(parts||'—')}　·　BC 专属 ${s.bcDrafts+s.bcQuestions} 题　·　未标注 ${s.untaggedDrafts+s.untaggedQuestions} 题（可在「草稿校验入库」点 AI 补全标签）`;
+    }catch(e){}
   }
 
   // ========== PDF 导入 ==========
@@ -367,7 +391,7 @@
           $('#progBar').style.width=pct+'%';
           $('#progText').textContent=`已处理 ${Math.min(nextPage-1,total)} / ${total} 页 · 累计提取 ${totalExtracted} 题`;
           $('#sBatch').textContent=`${from}–${to}`;
-          logLine(`✓ 第 ${from}–${to} 页完成：提取 ${result.extracted||0} 题，AI 补答案 ${result.aiAnswered||0} 题，知识点复用 ${result.reusedKp||0} / 新建 ${result.newKp||0}${result.allowNewKp===false?'（严格复用模式）':''}；章节：${(result.chapters||[]).join('、')||'—'}`,'ok');
+          logLine(`✓ 第 ${from}–${to} 页完成：提取 ${result.extracted||0} 题，AI 补答案 ${result.aiAnswered||0} 题，标签 ${result.taggedCount||0} 题，知识点复用 ${result.reusedKp||0} / 新建 ${result.newKp||0}${result.allowNewKp===false?'（严格复用模式）':''}；章节：${(result.chapters||[]).join('、')||'—'}`,'ok');
           if((result.figureTasks||[]).length){
             logLine(`检测到 ${result.figureTasks.length} 处图形，正在自动裁剪并回填…`);
             const done=await cropAndAttach(result.figureTasks,canvases);
@@ -445,7 +469,8 @@
       const btn=$('#genBtn');btn.disabled=true;$('#genHint').textContent='AI 正在生成，请稍候（约 10–30 秒）…';
       try{
         const count=Number($('#genCount').value)||5;
-        const r=await callAI({action:'generate',count,chapter:$('#genChapter').value.trim(),section:$('#genSection').value.trim(),knowledgePoint:$('#genKp').value.trim(),questionType:$('#genType').value});
+        const bcVal=$('#genBc').value;
+        const r=await callAI({action:'generate',count,chapter:$('#genChapter').value.trim(),section:$('#genSection').value.trim(),knowledgePoint:$('#genKp').value.trim(),questionType:$('#genType').value,examSection:$('#genSectionTag').value,isBcOnly:bcVal===''?undefined:(bcVal==='true')});
         if(r.error)throw new Error(r.error);
         $('#genHint').textContent='';toast(`已生成 ${r.count} 题，进入草稿表`);
         await refreshStats();await renderGenResult();
@@ -455,13 +480,25 @@
   }
   async function renderGenResult(){
     const {data}=await db.from(TBL.drafts).select('*').order('created_at',{ascending:false}).limit(5);
-    $('#genResult').innerHTML='<h3>最近生成的草稿</h3>'+((data||[]).map(d=>`<div class="qcard"><div class="qhead"><span class="badge">${esc(d.question_type)}</span><span class="badge amber">待校验</span><span class="muted">${esc(d.chapter_hint||'')} · ${esc(d.kp_hint||'')}</span></div><div class="stem">${mdToHtml(d.stem_md)}</div></div>`).join('')||'<div class="empty">暂无</div>');
+    $('#genResult').innerHTML='<h3>最近生成的草稿</h3>'+((data||[]).map(d=>`<div class="qcard"><div class="qhead"><span class="badge">${esc(d.question_type)}</span>${tagBadges(d)}<span class="muted">${esc(d.chapter_hint||'')} · ${esc(d.kp_hint||'')}</span></div><div class="stem">${mdToHtml(d.stem_md)}</div></div>`).join('')||'<div class="empty">暂无</div>');
     renderMath($('#genResult'));
   }
 
   // ========== 草稿校验 ==========
   function bindDrafts(){
     $('#refreshDraftBtn').onclick=renderDrafts;
+    $('#filterSection').onchange=renderDrafts;
+    $('#filterBc').onchange=renderDrafts;
+    $('#aiTagBtn').onclick=async()=>{
+      const btn=$('#aiTagBtn');btn.disabled=true;btn.textContent='AI 分析中…';
+      try{
+        const r=await callAI({action:'tagUntagged',scope:$('#tagScope').value,limit:150});
+        const summary=(r.results||[]).map(x=>`${x.table.includes('drafts')?'草稿':'正式题'} ${x.updated}/${x.total}`).join('，');
+        toast(`标签补全完成：${summary||'无需处理'}`);
+        await refreshStats();await renderDrafts();
+      }catch(e){toast('补全失败：'+e.message,'error');}
+      finally{btn.disabled=false;btn.textContent='🤖 AI 补全标签';}
+    };
     $('#approveAllBtn').onclick=async()=>{
       if(!confirm('确定把全部有答案的草稿转入正式题库？'))return;
       const btn=$('#approveAllBtn');btn.disabled=true;
@@ -472,28 +509,42 @@
   }
   async function renderDrafts(){
     const {data}=await db.from(TBL.drafts).select('*').eq('status','pending').order('created_at',{ascending:false}).limit(200);
-    const list=data||[];
-    $('#draftStat').textContent=`共 ${list.length} 份待校验 · 其中 ${list.filter(d=>d.answer_md).length} 份有答案`;
-    if(!list.length){$('#draftList').innerHTML='<div class="empty">暂无待校验草稿。先去「PDF 导入」或「AI 生成」。</div>';return;}
+    let list=data||[];
+    const secFilter=$('#filterSection').value, bcFilter=$('#filterBc').value;
+    if(secFilter==='__none__')list=list.filter(d=>!d.exam_section);
+    else if(secFilter)list=list.filter(d=>d.exam_section===secFilter);
+    if(bcFilter==='true')list=list.filter(d=>Boolean(d.is_bc_only));
+    if(bcFilter==='false')list=list.filter(d=>!d.is_bc_only);
+    $('#draftStat').textContent=`显示 ${list.length} 份 · 其中 ${list.filter(d=>d.answer_md).length} 份有答案`;
+    if(!list.length){$('#draftList').innerHTML='<div class="empty">该筛选条件下没有待校验草稿。先去「PDF 导入」或「AI 生成」。</div>';return;}
     // 按知识点分组
     const groups={};
     list.forEach(d=>{const key=(d.chapter_hint||'未分类章节')+' › '+(d.kp_hint||'未标注知识点');(groups[key]=groups[key]||[]).push(d);});
     $('#draftList').innerHTML=Object.entries(groups).map(([key,arr])=>`<div class="kp-group"><h3>${esc(key)} <span class="badge amber">${arr.length}</span></h3>${arr.map(d=>`<div class="qcard" data-id="${d.id}">
-      <div class="qhead"><span class="badge ${d.question_type==='MCQ'?'':'green'}">${esc(d.question_type)}</span>${d.answer_md?'<span class="badge green">有答案</span>':'<span class="badge red">缺答案</span>'}<span class="muted">${esc(d.section_hint||'')} · 难度 ${d.difficulty}</span></div>
+      <div class="qhead"><span class="badge ${d.question_type==='MCQ'?'':'green'}">${esc(d.question_type)}</span>${d.answer_md?'<span class="badge green">有答案</span>':'<span class="badge red">缺答案</span>'}${tagBadges(d)}<span class="muted">${esc(d.section_hint||'')} · 难度 ${d.difficulty}</span></div>
       <div class="stem">${mdToHtml(d.stem_md)}</div>
-      <details><summary>查看 / 编辑答案与解析</summary>
+      <details><summary>查看 / 编辑答案与标签</summary>
         <div class="field"><label>答案</label><textarea class="d-ans">${esc(d.answer_md||'')}</textarea></div>
         <div class="field"><label>解析</label><textarea class="d-sol">${esc(d.solution_md||'')}</textarea></div>
+        <div class="grid-2">
+          <div class="field"><label>考试分区</label><select class="d-section">${sectionOptions(d.exam_section)}</select></div>
+          <div class="field"><label>BC 专属</label><select class="d-bc"><option value="false"${!d.is_bc_only?' selected':''}>否（AB 也考）</option><option value="true"${d.is_bc_only?' selected':''}>是（BC 专属）</option></select></div>
+        </div>
         <div class="btn-row" style="margin-top:8px"><button class="d-save">保存</button><button class="d-approve green">保存并入库</button><button class="d-reject danger">拒绝</button></div>
       </details>
     </div>`).join('')}</div>`).join('');
     renderMath($('#draftList'));
     $$('.qcard',$('#draftList')).forEach(card=>{
       const id=card.dataset.id,d=list.find(x=>x.id===id);
-      $('.d-save',card).onclick=async()=>{await saveDraft(id,{answer_md:$('.d-ans',card).value||null,solution_md:$('.d-sol',card).value||null});};
+      const tagPatch=()=>({
+        exam_section:$('.d-section',card).value||null,
+        is_bc_only:$('.d-bc',card).value==='true',
+        tag_reason:'老师手动调整',
+      });
+      $('.d-save',card).onclick=async()=>{await saveDraft(id,{answer_md:$('.d-ans',card).value||null,solution_md:$('.d-sol',card).value||null,...tagPatch()});await renderDrafts();};
       $('.d-approve',card).onclick=async()=>{
-        const patch={answer_md:$('.d-ans',card).value||null,solution_md:$('.d-sol',card).value||null};
-        try{const r=await callAI({action:'approveOne',id,patch});if(r.error)throw new Error(r.error);toast('已入库该题');await refreshStats();await renderDrafts();}catch(e){toast('入库失败：'+e.message,'error');}
+        const patch={answer_md:$('.d-ans',card).value||null,solution_md:$('.d-sol',card).value||null,...tagPatch()};
+        try{const r=await callAI({action:'approveOne',id,patch});if(r.error)throw new Error(r.error);toast('已入库该题（标签随题入库）');await refreshStats();await renderDrafts();}catch(e){toast('入库失败：'+e.message,'error');}
       };
       $('.d-reject',card).onclick=async()=>{await db.from(TBL.drafts).update({status:'rejected'}).eq('id',id);toast('已拒绝');await renderDrafts();};
     });
