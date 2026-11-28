@@ -222,6 +222,9 @@ tbody tr:hover { background: #fafbff; }
 }
 .question-card .qhead { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
 .question-card .stem { margin-bottom: 14px; }
+.q-options { margin: 6px 0 12px; padding-left: 20px; font-size: 13px; }
+.q-options > div { margin: 3px 0; }
+.q-options b { font-weight: 700; }
 .option { display: flex; gap: 10px; padding: 7px 10px; border-radius: 8px; align-items: flex-start; transition: background .12s; }
 .option:hover { background: #f8fafc; }
 .option input { width: auto; margin-top: 4px; }
@@ -412,6 +415,31 @@ function mountMath(html, container) {
   renderMath(container);
 }
 
+// MCQ 选项：无论 AI 是否写入 (A)/(B) 前缀，都统一补上字母标签。
+// AP Calculus 常见「I / II / III 陈述 + (A) I only / (B) II only …」结构，
+// 题干保留 I/II/III 陈述，选项必须连同 A/B/C/D 一起显示。
+function parseOptions(d) {
+  let a = d && (d.options_json !== undefined ? d.options_json : d.options);
+  if (typeof a === 'string') {
+    try { a = JSON.parse(a); } catch (_) { a = a.split(/\r?\n/).map(x => x.trim()).filter(Boolean); }
+  }
+  if (!Array.isArray(a)) return [];
+  return a.map((o, i) => {
+    let s = String(o ?? '').trim();
+    s = s.replace(/^\s*\(([A-Ea-e])\)\s*/, '');
+    s = s.replace(/^\s*([A-Ea-e])[.)]\s+/, '');
+    s = s.replace(/^\s*([A-Ea-e]):\s+/, '');
+    return { label: '(' + String.fromCharCode(65 + i) + ')', text: s.trim() };
+  }).filter(x => x.text !== '');
+}
+function renderOptions(d) {
+  const opts = parseOptions(d);
+  if (!opts.length) return '';
+  return '<div class="q-options">' + opts.map(o =>
+    '<div><b>' + o.label + '</b> ' + mdToHtml(o.text) + '</div>'
+  ).join('') + '</div>';
+}
+
 // ---------- 登录（CloudBase Web SDK v3，用户名+密码）----------
 async function getSession() {
   const { data } = await auth.getSession();
@@ -485,7 +513,7 @@ function tickCountdown(deadline, onTimeout) {
 
 // 暴露给页面
 window.AP = {
-  $, $$, esc, fmt, toast, mdToHtml, mountMath, renderMath,
+  $, $$, esc, fmt, toast, mdToHtml, mountMath, renderMath, parseOptions, renderOptions,
   app, auth, db, TBL, getSession, currentUser, currentProfile, signIn, signOut, callFunction, uploadFile, publicUrl, tickCountdown,
 };
 
@@ -596,14 +624,13 @@ window.AP = {
         html += `<h3 style="margin:20px 0 8px">${esc(q._section)}</h3>`; lastSection = q._section;
       }
       const saved = responses.find(r => r.question_id === q.id);
-      let opts = [];
-      try { opts = typeof q.options_json === 'string' ? JSON.parse(q.options_json) : (q.options_json ?? []); } catch { opts = []; }
+      const opts = window.AP.parseOptions(q);
       html += `<div class="question-card" data-qid="${q.id}">
         <div class="qhead"><span class="badge">第 ${i + 1} 题 · ${q.question_type} · ${q._points} 分</span></div>
         <div class="stem" data-math>${mdToHtml(q.stem_md)}</div>`;
       if (q.question_type === 'MCQ') {
-        html += opts.map((o, oi) => `<label class="option"><input type="radio" name="q-${q.id}" value="${esc(typeof o === 'string' ? o : o.text ?? '')}" ${saved?.answer_text === (typeof o === 'string' ? o : o.text ?? '') ? 'checked' : ''}>
-          <span data-math>${mdToHtml(typeof o === 'string' ? o : o.text ?? '')}</span></label>`).join('');
+        html += opts.map((o, oi) => `<label class="option"><input type="radio" name="q-${q.id}" value="${esc(o.text)}" ${saved?.answer_text === o.text ? 'checked' : ''}>
+          <span data-math><b>${o.label}</b> ${mdToHtml(o.text)}</span></label>`).join('');
       } else {
         html += `<textarea class="frq-input" placeholder="在此作答，公式可用 LaTeX，如 $x^2$">${esc(saved?.answer_text ?? '')}</textarea>`;
       }
