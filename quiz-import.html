@@ -60,6 +60,12 @@
   .qcard{background:#fff;border:1px solid var(--line);border-radius:12px;padding:15px;margin-bottom:12px}
   .qcard .qhead{display:flex;gap:9px;align-items:center;margin-bottom:9px;flex-wrap:wrap}
   .qcard .stem{margin-bottom:9px}.qcard .meta{font-size:12px;color:var(--muted);margin-top:8px}
+  .kp-pick{display:inline-flex;align-items:center;gap:6px;background:var(--teal-soft);color:var(--teal);font-size:12px;padding:4px 10px;border-radius:999px;cursor:pointer;user-select:none;margin:0 8px 8px 0;border:1px solid transparent}
+  .kp-pick:hover{border-color:var(--teal)}
+  .kp-pick input{accent-color:var(--teal);cursor:pointer;margin:0}
+  .ai-group{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;background:#fff}
+  .ai-group .gname{font-weight:600;color:var(--teal);margin-bottom:6px}
+  .ai-group .gitems{font-size:12px;color:var(--muted);line-height:1.7}
   .kp-group{border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
   .kp-group h3{color:var(--teal);margin-bottom:6px}
   .kp-group .chap{font-size:12px;color:var(--muted);margin-bottom:10px}
@@ -170,7 +176,15 @@
       <!-- 知识点目录 -->
       <section class="panel" id="tab-kp">
         <div class="workspace">
-          <div class="btn-row" style="margin-bottom:14px"><h2>知识点目录（AI 自动建立）</h2><button id="refreshKpBtn">刷新</button></div>
+          <div class="btn-row" style="margin-bottom:14px"><h2>知识点目录（AI 自动建立）</h2><button id="refreshKpBtn">刷新</button><button id="aiMergeBtn" class="green">AI 复核合并建议</button></div>
+          <div class="hint" style="margin-bottom:12px">勾选多个知识点可手动合并；也可先让 AI 复核，一键采纳它找出的同义知识点。</div>
+          <div id="mergePanel" style="display:none;background:var(--blue-soft);border:1px solid var(--blue);border-radius:12px;padding:14px;margin-bottom:14px">
+            <div class="btn-row" style="justify-content:space-between"><strong>合并知识点</strong><button id="closeMergePanel">取消</button></div>
+            <div id="mergeSelected" class="muted" style="font-size:12px;margin:8px 0"></div>
+            <div class="field"><label>合并后的新名字（AI 建议名字可直接修改）</label><input type="text" id="mergeName" placeholder="例如：因式分解消去零因子求极限"></div>
+            <div class="btn-row"><button id="doMergeBtn" class="green">确认合并</button><span class="muted" id="mergeTip" style="font-size:12px"></span></div>
+          </div>
+          <div id="aiSuggestBox" style="display:none;margin-bottom:14px"></div>
           <div id="kpList"></div>
         </div>
       </section>
@@ -404,14 +418,74 @@
   async function saveDraft(id,patch){const {error}=await db.from(TBL.drafts).update(patch).eq('id',id);if(error)toast('保存失败：'+error.message,'error');else toast('已保存');}
 
   // ========== 知识点目录 ==========
-  function bindKp(){$('#refreshKpBtn').onclick=renderKp;}
-  async function renderKp(){
-    const {data}=await db.from(TBL.kp).select('*').order('chapter').order('name');
-    const list=data||[];
+  function bindKp(){
+    $('#refreshKpBtn').onclick=renderKp;
+    $('#aiMergeBtn').onclick=aiMerge;
+    $('#doMergeBtn').onclick=doMerge;
+    $('#closeMergePanel').onclick=()=>{$('#mergePanel').style.display='none';};
+  }
+  let kpCache=[];
+  function renderKpList(){
+    const list=kpCache;
     if(!list.length){$('#kpList').innerHTML='<div class="empty">知识点目录为空。导入 PDF 或生成题目时，AI 会自动建立。</div>';return;}
     const byChapter={};
     list.forEach(k=>{(byChapter[k.chapter||'未分类']=byChapter[k.chapter||'未分类']||[]).push(k);});
-    $('#kpList').innerHTML=Object.entries(byChapter).map(([chap,arr])=>`<div class="kp-group"><h3>${esc(chap)} <span class="badge">${arr.length}</span></h3><div class="btn-row">${arr.map(k=>`<span class="badge green" title="${esc(k.section||'')}">${esc(k.name)}</span>`).join('')}</div></div>`).join('');
+    $('#kpList').innerHTML=Object.entries(byChapter).map(([chap,arr])=>`<div class="kp-group"><h3>${esc(chap)} <span class="badge">${arr.length}</span></h3><div>${arr.map(k=>`<label class="kp-pick" title="${esc(k.section||'')}"><input type="checkbox" value="${esc(k.id)}"><span class="kp-name">${mdToHtml(k.name)}</span></label>`).join('')}</div></div>`).join('');
+    renderMath($('#kpList'));
+    $$('.kp-pick input',$('#kpList')).forEach(cb=>cb.onchange=updateMergeSelection);
+    updateMergeSelection();
+  }
+  async function renderKp(){
+    const {data}=await db.from(TBL.kp).select('*').order('chapter').order('name');
+    kpCache=data||[];
+    renderKpList();
+  }
+  function selectedKpIds(){return $$('.kp-pick input:checked',$('#kpList')).map(cb=>cb.value);}
+  function updateMergeSelection(){
+    const ids=selectedKpIds();
+    const panel=$('#mergePanel');
+    if(ids.length<2){panel.style.display='none';return;}
+    panel.style.display='';
+    const names=ids.map(id=>kpCache.find(k=>String(k.id)===id)?.name||id);
+    $('#mergeSelected').textContent='已选 '+ids.length+' 个：'+names.join(' ｜ ');
+    $('#mergeTip').textContent='';
+  }
+  function openMerge(ids,name){
+    $$('.kp-pick input',$('#kpList')).forEach(cb=>{cb.checked=ids.map(String).includes(cb.value);});
+    $('#mergeName').value=name||'';
+    $('#aiSuggestBox').style.display='none';
+    updateMergeSelection();
+    $('#mergePanel').scrollIntoView({behavior:'smooth',block:'center'});
+  }
+  async function doMerge(){
+    const ids=selectedKpIds();
+    if(ids.length<2){toast('请至少勾选 2 个知识点','error');return;}
+    const name=$('#mergeName').value.trim();
+    if(!name){toast('请输入合并后的新名字','error');return;}
+    if(!confirm(`确定把选中的 ${ids.length} 个知识点合并为「${name}」？关联的题目会自动改挂到新知识点，此操作不可撤销。`))return;
+    const btn=$('#doMergeBtn');btn.disabled=true;btn.textContent='合并中…';
+    try{
+      const r=await callAI({action:'mergeKp',sourceIds:ids,newName:name});
+      if(r.error)throw new Error(r.error);
+      toast(`已合并 ${r.merged} 个知识点，迁移 ${r.movedDrafts} 份草稿`);
+      $('#mergeName').value='';$('#mergePanel').style.display='none';$('#aiSuggestBox').style.display='none';
+      await renderKp();await refreshStats();
+    }catch(e){toast('合并失败：'+e.message,'error');}
+    finally{btn.disabled=false;btn.textContent='确认合并';}
+  }
+  async function aiMerge(){
+    const btn=$('#aiMergeBtn');btn.disabled=true;btn.textContent='AI 复核中…';
+    try{
+      const r=await callAI({action:'aiMergeKp'});
+      if(r.error)throw new Error(r.error);
+      const box=$('#aiSuggestBox');
+      if(!r.groups||!r.groups.length){box.innerHTML='<div class="hint">AI 复核完成，未发现明显可合并的知识点。</div>';box.style.display='';return;}
+      box.innerHTML=`<div class="workspace" style="background:var(--amber-soft);border:1px solid var(--amber)"><div class="btn-row" style="justify-content:space-between"><strong>AI 发现 ${r.groups.length} 组可合并（共 ${r.suggestedCount} 个知识点）</strong><button id="closeSuggest">收起</button></div><div class="hint" style="margin:6px 0 12px">可逐组采纳，也可修改建议名字后采纳；采纳前请核对。未采纳的知识点不受影响。</div>${r.groups.map((g,i)=>`<div class="ai-group"><div class="gname">${i+1}. ${esc(g.name)} <span class="muted" style="font-size:11px;font-weight:normal">${esc(g.chapter||'')} › ${esc(g.section||'')}</span></div><div class="gitems">${g.ids.map(id=>esc(kpCache.find(k=>String(k.id)===id)?.name||id)).join(' ｜ ')}</div><div class="btn-row" style="margin-top:8px"><button class="adopt" data-i="${i}">采纳此合并</button></div></div>`).join('')}</div>`;
+      box.style.display='';
+      $('#closeSuggest').onclick=()=>{box.style.display='none';};
+      $$('.adopt',box).forEach(b=>b.onclick=()=>{const g=r.groups[Number(b.dataset.i)];openMerge(g.ids,g.name);});
+    }catch(e){toast('AI 复核失败：'+e.message,'error');}
+    finally{btn.disabled=false;btn.textContent='AI 复核合并建议';}
   }
 </script>
 </body>
