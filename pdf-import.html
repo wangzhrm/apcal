@@ -40,6 +40,7 @@
   .code-tools { display: flex; justify-content: flex-end; gap: 6px; }
   button.small { padding: 3px 8px; font-size: 12px; }
   .modal { position: fixed; inset: 0; background: #0007; display: flex; align-items: center; justify-content: center; z-index: 50; }
+  .modal.hidden { display: none; }
   .modal-box { background: #fff; border-radius: 8px; padding: 18px; width: min(720px, 92vw); max-height: 88vh; overflow: auto; }
   .modal-box textarea { min-height: 150px; font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
   .modal-box label { display: block; margin: 10px 0 4px; font-weight: 600; font-size: 13px; }
@@ -119,7 +120,7 @@
 </main>
 
 <!-- 源码编辑弹窗 -->
-<div id="codeModal" class="modal hidden">
+<div id="codeModal" class="modal hidden" onclick="if(event.target===this) closeCodeModal()">
   <div class="modal-box">
     <div class="row"><b id="codeModalTitle">编辑源码</b><button class="ghost" style="margin-left:auto" onclick="closeCodeModal()">关闭</button></div>
     <label id="codeModalHint">支持 LaTeX</label>
