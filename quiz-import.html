@@ -281,7 +281,9 @@
     return s;
   }
   function mdToHtml(text){let s=normalizeTables(esc(text??''));s=s.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g,(_m,alt,url)=>`<img class="q-fig" src="${url}" alt="${alt||'题图'}">`);s=s.replace(/\$\$([\s\S]+?)\$\$/g,(_m,e)=>`<div class="math-block" data-display="1">\\[${e}\\]</div>`);s=s.replace(/\$([^$\n]+?)\$/g,(_m,e)=>`<span class="math-block" data-display="0">\\(${e}\\)</span>`);s=s.replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>');s=s.replace(/\n/g,'<br>');return s;}
-  function renderOptions(d){let a=d?.options_json;if(typeof a==='string'){try{a=JSON.parse(a);}catch(_e){a=[];}}if(!Array.isArray(a)||!a.length)return '';return `<div class="q-options">${a.map(o=>`<div>${mdToHtml(String(o))}</div>`).join('')}</div>`;}
+  // MCQ 选项统一补 (A)/(B)/(C)/(D) 字母；I/II/III 陈述留在题干，选项是「I only」这类组合
+  function parseOptions(d){let a=d&&d.options_json;if(typeof a==='string'){try{a=JSON.parse(a);}catch(_e){a=a.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);}}if(!Array.isArray(a))return [];return a.map((o,i)=>{let s=String(o??'').trim();s=s.replace(/^\s*\(([A-Ea-e])\)\s*/,'');s=s.replace(/^\s*([A-Ea-e])[.)]\s+/,'');s=s.replace(/^\s*([A-Ea-e]):\s+/,'');return {label:'('+String.fromCharCode(65+i)+')',text:s.trim()};}).filter(x=>x.text!=='');}
+  function renderOptions(d){const a=parseOptions(d);if(!a.length)return '';return `<div class="q-options">${a.map(o=>`<div><b>${o.label}</b> ${mdToHtml(o.text)}</div>`).join('')}</div>`;}
 
   let profile=null, currentFile=null, paused=false;
   const BATCH=6; // 每批页数
