@@ -356,6 +356,10 @@ tbody tr:hover { background: #fafbff; }
               <div class="field"><label>计算器</label><select id="fCalc"><option value="">不限</option><option value="false">无计算器</option><option value="true">允许计算器</option></select></div>
               <div class="field"><label>时长（分钟）</label><input id="fMinutes" type="number" value="60"></div>
             </div>
+            <div class="grid-2">
+              <div class="field"><label>考试分区（AI 已自动标注）</label><select id="fSection"><option value="">不限</option><option value="I-A">I-A · MCQ 无计算器</option><option value="I-B">I-B · MCQ 用计算器</option><option value="II-A">II-A · FRQ 用计算器</option><option value="II-B">II-B · FRQ 无计算器</option></select></div>
+              <div class="field"><label>BC 专属</label><select id="fBc"><option value="">不限</option><option value="true">只要 BC 专属题</option><option value="false">只要 AB 也考的题</option></select></div>
+            </div>
             <div class="field"><label><input type="checkbox" id="fWeak" style="width:auto"> 薄弱知识点优先（正确率 &lt; 60% 的优先抽题）</label></div>
           </div>
           <div id="officialPaper" style="display:none">
@@ -593,6 +597,14 @@ window.AP = {
   const { $, $$, esc, fmt, toast, mdToHtml, mountMath, db, TBL, currentProfile, currentUser, signIn, signOut, callFunction, uploadFile, publicUrl } = window.AP;
   let profile = null;
   let drafts = [], questions = [], students = [], exams = [], kps = [];
+
+  const SECTION_LABEL = { 'I-A': 'I-A · MCQ 无计算器', 'I-B': 'I-B · MCQ 用计算器', 'II-A': 'II-A · FRQ 用计算器', 'II-B': 'II-B · FRQ 无计算器' };
+  function tagBadges(t) {
+    if (!t) return '';
+    const bc = t.is_bc_only ? '<span class="badge red">BC 专属</span>' : '<span class="badge">AB+BC</span>';
+    const sec = t.exam_section ? `<span class="badge green">${esc(SECTION_LABEL[t.exam_section] || t.exam_section)}</span>` : '<span class="badge amber">未标注分区</span>';
+    return bc + sec;
+  }
 
   // ---------- 启动 ----------
   document.addEventListener('DOMContentLoaded', async () => {
@@ -838,6 +850,7 @@ window.AP = {
     if (!list.length) { el.innerHTML = '<div class="empty">暂无草稿</div>'; return; }
     el.innerHTML = list.map(d => `<div class="question-card" data-id="${d.id}">
       <div class="qhead"><span class="badge ${d.status === 'approved' ? 'green' : 'amber'}">${d.status === 'approved' ? '已通过' : d.status === 'rejected' ? '已拒绝' : '待校验'}</span>
+      ${tagBadges(d)}
       <span class="muted">${esc(d.chapter_hint ?? '')} ${esc(d.section_hint ?? '')} · ${d.question_type}</span></div>
       <div class="stem" data-math>${mdToHtml(d.stem_md)}</div>
       <details><summary>查看/编辑（含答案）</summary>
@@ -849,6 +862,10 @@ window.AP = {
           <div class="field"><label>知识点</label><input class="d-kp" value="${esc(d.kp_hint ?? '')}"></div>
           <div class="field"><label>难度 1-5</label><input class="d-diff" type="number" min="1" max="5" value="${d.difficulty}"></div>
           <div class="field"><label>分值</label><input class="d-score" type="number" step="0.5" value="${d.full_score}"></div>
+        </div>
+        <div class="grid-2">
+          <div class="field"><label>考试分区</label><select class="d-section"><option value="">未标注</option>${Object.keys(SECTION_LABEL).map(s => `<option value="${s}"${d.exam_section === s ? ' selected' : ''}>${SECTION_LABEL[s]}</option>`).join('')}</select></div>
+          <div class="field"><label>BC 专属</label><select class="d-bc"><option value="false"${!d.is_bc_only ? ' selected' : ''}>否（AB 也考）</option><option value="true"${d.is_bc_only ? ' selected' : ''}>是（BC 专属）</option></select></div>
         </div>
         <div class="btn-row"><button class="d-approve primary">校验通过并入库</button><button class="d-reject danger">拒绝</button></div>
       </details>
@@ -865,6 +882,9 @@ window.AP = {
           kp_hint: $('.d-kp', card).value || null,
           difficulty: Number($('.d-diff', card).value) || 3,
           full_score: Number($('.d-score', card).value) || 1,
+          exam_section: $('.d-section', card).value || null,
+          is_bc_only: $('.d-bc', card).value === 'true',
+          tag_reason: '老师手动调整',
         };
         const d = drafts.find(x => x.id === id);
         // 匹配/创建知识点
@@ -882,6 +902,7 @@ window.AP = {
           kp_id: kpId, question_type: d.question_type, stem_md: patch.stem_md, options_json: patch.options_json,
           answer_md: patch.answer_md, solution_md: patch.solution_md, difficulty: patch.difficulty,
           calc_flag: d.calc_flag, full_score: patch.full_score, source: d.source, ap_topic: d.ap_topic,
+          exam_section: patch.exam_section, is_bc_only: patch.is_bc_only, tag_reason: patch.tag_reason,
           reviewed: true, created_by: profile.id,
         });
         if (error) return toast('入库失败：' + error.message, 'error');
@@ -902,6 +923,7 @@ window.AP = {
     el.innerHTML = questions.slice(0, 50).map(q => `<div class="row">
       <div class="grow"><div class="title">${q.question_type} · ${esc((q.stem_md ?? '').slice(0, 80))}…</div>
       <div class="sub">${esc(kps.find(k => k.id === q.kp_id)?.name ?? '未分类')} · ${esc(q.source ?? '')} · 难度 ${q.difficulty}</div></div>
+      ${tagBadges(q)}
       <span class="badge ${q.answer_md ? 'green' : 'amber'}">${q.answer_md ? '有答案' : '缺答案'}</span></div>`).join('');
   }
 
@@ -915,9 +937,13 @@ window.AP = {
       const chapter = $('#fChapter').value.trim(), kpText = $('#fKp').value.trim();
       const count = Math.max(1, Number($('#fCount').value) || 10);
       const type = $('#fType').value, calc = $('#fCalc').value, minutes = Number($('#fMinutes').value) || 60;
+      const secTag = $('#fSection') ? $('#fSection').value : '';
+      const bcTag = $('#fBc') ? $('#fBc').value : '';
       let query = db.from(TBL.questions).select('*').eq('reviewed', true);
       if (type) query = query.eq('question_type', type);
       if (calc) query = query.eq('calc_flag', calc === 'true');
+      if (secTag) query = query.eq('exam_section', secTag);
+      if (bcTag) query = query.eq('is_bc_only', bcTag === 'true');
       const { data: pool } = await query;
       let filtered = (pool ?? []).filter(q => {
         const kp = kps.find(k => k.id === q.kp_id);
@@ -951,8 +977,14 @@ window.AP = {
           }
           return true;
         });
-        candidates.sort(() => Math.random() - 0.5);
-        picks.push(...candidates.slice(0, sec.count).map(q => ({ ...q, _section: sec.label })));
+        // 优先抽已标注为该部分的题（AI 已自动打标签），不足时再用未标注题补齐
+        const tagMatch = String(sec.label || '').match(/(I{1,2}-[AB])/);
+        const tag = tagMatch ? tagMatch[1] : '';
+        const shuffle = arr => arr.slice().sort(() => Math.random() - 0.5);
+        const tagged = tag ? shuffle(candidates.filter(q => q.exam_section === tag)) : [];
+        const untagged = shuffle(candidates.filter(q => !q.exam_section));
+        const ordered = [...tagged, ...untagged];
+        picks.push(...ordered.slice(0, sec.count).map(q => ({ ...q, _section: sec.label })));
       }
       toast(`全真卷抽到 ${picks.length} 题（目标 51 题），不足部分可点 AI 补题`);
     }
