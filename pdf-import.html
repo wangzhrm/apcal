@@ -182,6 +182,13 @@ async function pool(items, limit, fn) {
   await Promise.all(workers);
 }
 
+// 鉴权失败（匿名 / 登录已失效）识别：这类错误不能靠内置目录掩盖
+function isAuthError(e) {
+  const code = String((e && (e.code || e.name)) || '');
+  const msg = String((e && e.message) || e || '');
+  return code === 'EXCEED_AUTHORITY' || /EXCEED_AUTHORITY|403|granted authority|权限不足/i.test(msg);
+}
+
 async function currentUser() {
   try {
     const r = await app.auth.getSession();
@@ -189,17 +196,34 @@ async function currentUser() {
   } catch (e) { return null; }
 }
 
+// 显示登录框并用内置目录兜底，页面可用但明确标注未登录
+function showLogin(msg) {
+  $('#loginPanel').classList.remove('hidden');
+  if (msg) $('#loginMsg').textContent = msg;
+  outline = localOutline();
+  renderOutline();
+  fillChapterSelect($('#chapterSel'));
+  fillChapterSelect($('#libChapter'), { all: true });
+  fillSectionSelect($('#sectionSel'), '');
+  fillSectionSelect($('#libSection'), '', { all: true });
+  onScopeChange();
+  $('#outlineSrc').textContent = '来源：内置目录（登录后从云端同步）';
+  setStatus('未登录');
+}
+
 async function doLogin() {
   $('#loginMsg').textContent = '';
   $('#loginBtn').disabled = true;
   try {
+    // 先清掉可能残留的匿名 session（旧版页面遗留）
+    try { await app.auth.signOut(); } catch (_) {}
     await app.auth.signInWithPassword({
       username: $('#loginUser').value.trim(),
       password: $('#loginPass').value,
     });
-    const u = await currentUser();
-    if (!u) throw new Error('登录态未建立，请检查控制台');
-    await loadData();
+    // 真正的验证：能否调用云函数。SDK 在密码错误时也可能 resolve
+    const ok = await loadData();
+    if (!ok) throw new Error('账号或密码不正确，或该账号无权限');
   } catch (e) {
     $('#loginMsg').textContent = '登录失败：' + (e.message || e);
   } finally {
@@ -209,38 +233,28 @@ async function doLogin() {
 
 async function init() {
   setStatus('检查登录态…');
-  const u = await currentUser();
-  if (!u) {
-    // 未登录：显示登录框，同时先用内置目录让页面可用
-    $('#loginPanel').classList.remove('hidden');
-    outline = localOutline();
-    renderOutline();
-    fillChapterSelect($('#chapterSel'));
-    fillChapterSelect($('#libChapter'), { all: true });
-    fillSectionSelect($('#sectionSel'), '');
-    fillSectionSelect($('#libSection'), '', { all: true });
-    onScopeChange();
-    $('#outlineSrc').textContent = '来源：内置目录（登录后从云端同步）';
-    setStatus('未登录');
-    return;
-  }
-  $('#loginPanel').classList.add('hidden');
+  // 不信任本地 session，直接用云函数调用结果判定登录态
   await loadData();
 }
 
+// 返回 true=云端已连接；false=需要登录
 async function loadData() {
   setStatus('连接中…');
-  let fromCloud = false;
+  let res = null;
   try {
-    const res = await call('getOutline');
-    if (res && Array.isArray(res.chapters) && res.chapters.length) {
-      outline = res.chapters;
-      fromCloud = true;
-    }
+    res = await call('getOutline');
   } catch (e) {
-    log('云端目录读取失败，改用内置目录：' + e.message);
+    if (isAuthError(e)) {
+      // 多为旧版遗留的匿名 session：清除并强制重新登录，不再假装已连接
+      try { await app.auth.signOut(); } catch (_) {}
+      showLogin('登录已失效或当前为匿名身份，请重新登录');
+      log('云端拒绝访问（EXCEED_AUTHORITY），已退出并要求重新登录');
+      return false;
+    }
+    log('云端目录读取失败，改用内置目录：' + (e.message || e));
   }
-  if (!outline.length) outline = localOutline();
+  const fromCloud = !!(res && Array.isArray(res.chapters) && res.chapters.length);
+  outline = fromCloud ? res.chapters : localOutline();
   const secCount = outline.reduce((n, c) => n + (c.sections ? c.sections.length : 0), 0);
   $('#loginPanel').classList.add('hidden');
   $('#outlineSrc').textContent = fromCloud ? '来源：CloudBase' : '来源：内置目录（云端不可用时）';
@@ -251,6 +265,7 @@ async function loadData() {
   fillSectionSelect($('#libSection'), '', { all: true });
   onScopeChange();
   setStatus('已连接 · ' + outline.length + ' 章 ' + secCount + ' 节');
+  return true;
 }
 
 // ---------- 下拉框 ----------
@@ -394,6 +409,12 @@ async function runImport() {
         });
         log(`第 ${p} 页：识别 ${questions.length} 题`);
       } catch (e) {
+        if (isAuthError(e)) {
+          log('登录已失效，请重新登录后再识别');
+          try { await app.auth.signOut(); } catch (_) {}
+          showLogin('登录已失效，请重新登录');
+          return;
+        }
         log(`第 ${p} 页失败：${e.message}`);
       }
     });
