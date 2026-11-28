@@ -176,7 +176,7 @@ function renderStudents() {
   renderStudentPicker();
 }
 function renderStudentPicker() {
-  $('#stuPicker').innerHTML = students.map(s => `<label class="chk"><input type="checkbox" class="stuChk" value="${esc(s.id)}" checked> ${esc(s.displayName)} <span class="muted">(${esc(s.username)})</span></label>`).join('') || '<span class="muted">请先添加学生</span>';
+  $('#stuPicker').innerHTML = students.map(s => `<label class="chk"><input type="checkbox" class="stuChk" value="${esc(s.id)}" checked onchange="renderPool()"> ${esc(s.displayName)} <span class="muted">(${esc(s.username)})</span></label>`).join('') || '<span class="muted">请先添加学生</span>';
 }
 function resetStudentForm() {
   editingId = null; $('#sUser').value = ''; $('#sName').value = ''; $('#sPass').value = '';
