@@ -198,7 +198,7 @@
   const esc = s => String(s??'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   function toast(msg,type='info'){const b=$('#toast');b.textContent=msg;b.className='toast show '+type;clearTimeout(b._t);b._t=setTimeout(()=>b.className='toast',3400);}
   function logLine(msg,cls=''){const l=$('#runLog');const t=new Date().toLocaleTimeString('zh-CN',{hour12:false});l.insertAdjacentHTML('beforeend',`<span class="${cls}">[${t}] ${esc(msg)}</span>\n`);l.scrollTop=l.scrollHeight;}
-  function renderMath(el){if(!el)return;$$('.math-block',el).forEach(n=>{const raw=n.textContent.replace(/^\\\[|\\\]$/g,'').trim();try{katex.render(raw,n,{displayMode:n.dataset.display==='1',throwOnError:false,strict:false});}catch(_){}});}
+  function renderMath(el){if(!el)return;$$('.math-block',el).forEach(n=>{let raw=n.textContent.trim();raw=raw.replace(/^\\\(|\\\)$/g,'').replace(/^\\\[|\\\]$/g,'').trim();try{katex.render(raw,n,{displayMode:n.dataset.display==='1',throwOnError:false,strict:false});}catch(_){}});}
   function mdToHtml(text){let s=esc(text??'');s=s.replace(/\$\$([\s\S]+?)\$\$/g,(_m,e)=>`<div class="math-block" data-display="1">\\[${e}\\]</div>`);s=s.replace(/\$([^$\n]+?)\$/g,(_m,e)=>`<span class="math-block" data-display="0">\\(${e}\\)</span>`);s=s.replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>');s=s.replace(/\n/g,'<br>');return s;}
 
   let profile=null, currentFile=null, paused=false;
