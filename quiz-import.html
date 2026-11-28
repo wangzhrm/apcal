@@ -440,10 +440,12 @@
         if(!src||!Array.isArray(t.bbox)||t.bbox.length!==4)continue;
         const W=src.width,H=src.height;
         let [x1,y1,x2,y2]=t.bbox.map(v=>Math.max(0,Math.min(1000,Number(v)||0)));
-        // 轻微外扩避免裁掉边缘；底边反而微收，避免带入下一题文字
-        const pad=Math.max(4,Math.round(W*0.006));
-        const sx=Math.max(0,Math.round(x1/1000*W)-pad), sy=Math.max(0,Math.round(y1/1000*H)-pad);
-        const ex=Math.min(W,Math.round(x2/1000*W)+pad), ey=Math.min(H,Math.round(y2/1000*H)-Math.round(pad*0.5));
+        // 底部常带标注（如 -r、x），AI bbox 容易框得太紧；顶部贴近题干文字，少留白
+        const padX=Math.max(6,Math.round(W*0.01));
+        const padTop=Math.max(4,Math.round(H*0.006));
+        const padBottom=Math.max(12,Math.round(H*0.025));
+        const sx=Math.max(0,Math.round(x1/1000*W)-padX), sy=Math.max(0,Math.round(y1/1000*H)-padTop);
+        const ex=Math.min(W,Math.round(x2/1000*W)+padX), ey=Math.min(H,Math.round(y2/1000*H)+padBottom);
         const sw=ex-sx, sh=ey-sy;
         if(sw<10||sh<10)continue;
         const c=document.createElement('canvas');
