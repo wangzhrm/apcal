@@ -66,6 +66,14 @@
   .ai-group{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;background:#fff}
   .ai-group .gname{font-weight:600;color:var(--teal);margin-bottom:6px}
   .ai-group .gitems{font-size:12px;color:var(--muted);line-height:1.7}
+  .modal-mask{position:fixed;inset:0;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;z-index:9999;padding:20px}
+  .modal-box{background:#fff;border-radius:16px;padding:22px;width:min(860px,100%);max-height:86vh;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.25)}
+  .modal-box h3{color:var(--teal)}
+  .modal-q{border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px}
+  .modal-q .qno{font-size:12px;color:var(--muted);margin-bottom:6px}
+  .modal-q .ans{font-size:12px;color:var(--teal);margin-top:8px}
+  .kp-link{background:none;border:none;padding:0;margin:0;color:inherit;font:inherit;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
+  .kp-link:hover{color:var(--blue)}
   .kp-group{border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
   .kp-group h3{color:var(--teal);margin-bottom:6px}
   .kp-group .chap{font-size:12px;color:var(--muted);margin-bottom:10px}
@@ -188,6 +196,16 @@
           <div id="kpList"></div>
         </div>
       </section>
+    </div>
+  </div>
+
+  <div id="kpModal" class="modal-mask" style="display:none">
+    <div class="modal-box">
+      <div class="btn-row" style="justify-content:space-between;align-items:flex-start">
+        <div><h3 id="kpModalTitle" style="margin-bottom:4px">知识点</h3><div id="kpModalMeta" class="muted" style="font-size:12px"></div></div>
+        <button id="kpModalClose">关闭</button>
+      </div>
+      <div id="kpModalBody" style="margin-top:14px;max-height:60vh;overflow:auto"></div>
     </div>
   </div>
 
@@ -423,15 +441,46 @@
     $('#aiMergeBtn').onclick=aiMerge;
     $('#doMergeBtn').onclick=doMerge;
     $('#closeMergePanel').onclick=()=>{$('#mergePanel').style.display='none';};
+    $('#kpModalClose').onclick=()=>{$('#kpModal').style.display='none';};
+    $('#kpModal').onclick=(e)=>{if(e.target===$('#kpModal'))$('#kpModal').style.display='none';};
+    document.addEventListener('keydown',(e)=>{if(e.key==='Escape')$('#kpModal').style.display='none';});
   }
   let kpCache=[];
+  function bindKpLinks(scope){
+    $$('.kp-link',scope).forEach(b=>b.onclick=async(e)=>{
+      e.preventDefault();e.stopPropagation();
+      await openKpModal(b.dataset.kpid);
+    });
+  }
+  async function openKpModal(kpId){
+    const kp=kpCache.find(k=>String(k.id)===String(kpId));
+    const title=$('#kpModalTitle'),meta=$('#kpModalMeta'),body=$('#kpModalBody');
+    title.innerHTML=kp?mdToHtml(kp.name):'知识点';
+    meta.textContent=kp?`${kp.chapter||''}${kp.section?' › '+kp.section:''}`:'';
+    body.innerHTML='<div class="muted">加载中…</div>';
+    $('#kpModal').style.display='flex';
+    try{
+      const [draftRes,qRes]=await Promise.all([
+        db.from(TBL.drafts).select('stem_md,answer_md,question_type,status').eq('kp_id',kpId).order('created_at',{ascending:false}).limit(100),
+        db.from(TBL.questions).select('stem_md,answer_md,question_type').eq('kp_id',kpId).limit(100),
+      ]);
+      if(draftRes.error)throw new Error(draftRes.error.message);
+      const drafts=(draftRes.data||[]).map(q=>({...q,_where:'草稿'}));
+      const questions=!qRes.error?(qRes.data||[]).map(q=>({...q,_where:'正式题库'})):[];
+      const list=[...questions,...drafts];
+      if(!list.length){body.innerHTML='<div class="empty">该知识点暂无关联题目。</div>';return;}
+      body.innerHTML=`<div class="hint" style="margin-bottom:12px">共 ${list.length} 道关联题目（正式 ${questions.length} · 草稿 ${drafts.length}）：</div>`+list.map((q,i)=>`<div class="modal-q"><div class="qno">第 ${i+1} 题 · ${esc(q.question_type||'')} · ${esc(q._where)}</div><div class="stem">${mdToHtml(q.stem_md)}</div>${q.answer_md?`<div class="ans">答案：${mdToHtml(q.answer_md)}</div>`:''}</div>`).join('');
+      renderMath(body);
+    }catch(e){body.innerHTML='<div class="empty">加载失败：'+esc(e.message)+'</div>';}
+  }
   function renderKpList(){
     const list=kpCache;
     if(!list.length){$('#kpList').innerHTML='<div class="empty">知识点目录为空。导入 PDF 或生成题目时，AI 会自动建立。</div>';return;}
     const byChapter={};
     list.forEach(k=>{(byChapter[k.chapter||'未分类']=byChapter[k.chapter||'未分类']||[]).push(k);});
-    $('#kpList').innerHTML=Object.entries(byChapter).map(([chap,arr])=>`<div class="kp-group"><h3>${esc(chap)} <span class="badge">${arr.length}</span></h3><div>${arr.map(k=>`<label class="kp-pick" title="${esc(k.section||'')}"><input type="checkbox" value="${esc(k.id)}"><span class="kp-name">${mdToHtml(k.name)}</span></label>`).join('')}</div></div>`).join('');
+    $('#kpList').innerHTML=Object.entries(byChapter).map(([chap,arr])=>`<div class="kp-group"><h3>${esc(chap)} <span class="badge">${arr.length}</span></h3><div>${arr.map(k=>`<span class="kp-pick" title="${esc(k.section||'')}"><label style="display:inline-flex;align-items:center;cursor:pointer"><input type="checkbox" value="${esc(k.id)}"></label><button type="button" class="kp-link kp-name" data-kpid="${esc(k.id)}" title="点击查看对应题目">${mdToHtml(k.name)}</button></span>`).join('')}</div></div>`).join('');
     renderMath($('#kpList'));
+    bindKpLinks($('#kpList'));
     $$('.kp-pick input',$('#kpList')).forEach(cb=>cb.onchange=updateMergeSelection);
     updateMergeSelection();
   }
@@ -480,8 +529,10 @@
       if(r.error)throw new Error(r.error);
       const box=$('#aiSuggestBox');
       if(!r.groups||!r.groups.length){box.innerHTML='<div class="hint">AI 复核完成，未发现明显可合并的知识点。</div>';box.style.display='';return;}
-      box.innerHTML=`<div class="workspace" style="background:var(--amber-soft);border:1px solid var(--amber)"><div class="btn-row" style="justify-content:space-between"><strong>AI 发现 ${r.groups.length} 组可合并（共 ${r.suggestedCount} 个知识点）</strong><button id="closeSuggest">收起</button></div><div class="hint" style="margin:6px 0 12px">可逐组采纳，也可修改建议名字后采纳；采纳前请核对。未采纳的知识点不受影响。</div>${r.groups.map((g,i)=>`<div class="ai-group"><div class="gname">${i+1}. ${esc(g.name)} <span class="muted" style="font-size:11px;font-weight:normal">${esc(g.chapter||'')} › ${esc(g.section||'')}</span></div><div class="gitems">${g.ids.map(id=>esc(kpCache.find(k=>String(k.id)===id)?.name||id)).join(' ｜ ')}</div><div class="btn-row" style="margin-top:8px"><button class="adopt" data-i="${i}">采纳此合并</button></div></div>`).join('')}</div>`;
+      box.innerHTML=`<div class="workspace" style="background:var(--amber-soft);border:1px solid var(--amber)"><div class="btn-row" style="justify-content:space-between"><strong>AI 发现 ${r.groups.length} 组可合并（共 ${r.suggestedCount} 个知识点）</strong><button id="closeSuggest">收起</button></div><div class="hint" style="margin:6px 0 12px">可逐组采纳，也可修改建议名字后采纳；采纳前请核对。未采纳的知识点不受影响。</div>${r.groups.map((g,i)=>`<div class="ai-group"><div class="gname">${i+1}. ${esc(g.name)} <span class="muted" style="font-size:11px;font-weight:normal">${esc(g.chapter||'')} › ${esc(g.section||'')}</span></div><div class="gitems">${g.ids.map(id=>{const kp=kpCache.find(k=>String(k.id)===id);return `<button class="kp-link" data-kpid="${esc(id)}" title="点击查看对应题目">${mdToHtml(kp?.name||id)}</button>`;}).join(' ｜ ')}</div><div class="btn-row" style="margin-top:8px"><button class="adopt" data-i="${i}">采纳此合并</button></div></div>`).join('')}</div>`;
       box.style.display='';
+      renderMath(box);
+      bindKpLinks(box);
       $('#closeSuggest').onclick=()=>{box.style.display='none';};
       $$('.adopt',box).forEach(b=>b.onclick=()=>{const g=r.groups[Number(b.dataset.i)];openMerge(g.ids,g.name);});
     }catch(e){toast('AI 复核失败：'+e.message,'error');}
