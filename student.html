@@ -370,7 +370,7 @@ function toast(msg, type = 'info') {
 function renderMath(el) {
   if (!el) return;
   $$('.math-block', el).forEach((node) => {
-    const raw = node.textContent.replace(/^\\\[|\\\]$/g, '').trim();
+    const raw = node.textContent.trim().replace(/^\\\(|\\\)$/g, '').replace(/^\\\[|\\\]$/g, '').trim();
     try {
       katex.render(raw, node, { displayMode: node.dataset.display === '1', throwOnError: false, strict: false });
     } catch (_e) { /* 保留原文 */ }
