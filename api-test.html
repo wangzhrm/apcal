@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head><meta charset="utf-8">
+<script src="https://static.cloudbase.net/cloudbase-js-sdk/3.11.2/cloudbase.full.js"></script>
+</head>
+<body><pre id="out">START</pre>
+<script>
+const out = document.getElementById('out');
+const log = s => { out.textContent += '\n' + s; };
+(async () => {
+  try {
+    const src = await fetch('admin-gate.js').then(r => r.text());
+    const m = src.match(/PUBLISHABLE_KEY = '([^']+)'/);
+    log('key found: ' + !!m);
+    const key = m[1];
+    const app = cloudbase.init({ env: 'civil-prawn-d0gflguvzee35fad8', region: 'ap-shanghai', accessKey: key, auth: { detectSessionInUrl: true } });
+    log('init ok');
+    try { await app.auth.signOut(); log('signOut ok'); } catch (e) { log('signOut err: ' + e.message); }
+    try {
+      const u = await app.auth.signInWithPassword({ username: 'wangzhrm', password: 'ApCalc@2026' });
+      log('signIn ok: ' + JSON.stringify(u).slice(0, 200));
+    } catch (e) { log('signIn err: code=' + (e.code || '') + ' msg=' + e.message); }
+    try {
+      const r = await app.callFunction({ name: 'adminAuth', data: { action: 'verify', token: 'bad' } });
+      log('call adminAuth ok: ' + JSON.stringify(r));
+    } catch (e) { log('call adminAuth err: code=' + (e.code || '') + ' name=' + (e.name || '') + ' msg=' + e.message); }
+    try {
+      const r = await app.callFunction({ name: 'examSystem', data: { action: 'outline' } });
+      log('call examSystem ok: ' + JSON.stringify(r).slice(0, 120));
+    } catch (e) { log('call examSystem err: code=' + (e.code || '') + ' msg=' + e.message); }
+  } catch (e) { log('FATAL: ' + e.message); }
+  log('DONE');
+})();
+</script>
+</body></html>
