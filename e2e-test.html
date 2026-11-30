@@ -1,0 +1,29 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>e2e</title></head><body>
+<pre id="out">loading...</pre>
+<script src="https://static.cloudbase.net/cloudbase-js-sdk/3.11.2/cloudbase.full.js"></script>
+<script>
+(async () => {
+  const out = document.getElementById('out');
+  const log = [];
+  try {
+    const src = await (await fetch('exam-lib.js?v=' + Date.now())).text();
+    const u = (src.match(/const LOGIN_USER = '([^']+)'/) || [])[1];
+    const p = (src.match(/const LOGIN_PASS = '([^']+)'/) || [])[1];
+    const env = (src.match(/const ENV_ID = '([^']+)'/) || [])[1];
+    const key = (src.match(/const PUBLISHABLE_KEY = '([^']+)'/) || [])[1];
+    log.push('creds-found=' + !!(u && p && env && key));
+    const app = cloudbase.init({ env, clientId: key });
+    const auth = app.auth({ persistence: 'local' });
+    await auth.signOut().catch(() => {});
+    await auth.signInWithPassword({ username: u, password: p });
+    log.push('signin=OK');
+    const r = await app.callFunction({ name: 'listQuestions', data: { limit: 3 } });
+    const res = r.result || {};
+    log.push('callFunction=OK questions=' + ((res.questions || []).length));
+    log.push('firstQ=' + JSON.stringify((res.questions || [])[0] || {}).slice(0, 160));
+  } catch (e) {
+    log.push('ERROR=' + (e && e.message || String(e)));
+  }
+  out.textContent = log.join('\n');
+})();
+</script></body></html>
