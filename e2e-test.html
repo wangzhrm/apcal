@@ -18,11 +18,14 @@
     await auth.signInWithPassword({ username: u, password: p });
     log.push('signin=OK');
     const r = await app.callFunction({ name: 'listQuestions', data: { limit: 3 } });
+    log.push('rawResult=' + JSON.stringify(r).slice(0, 600));
     const res = r.result || {};
     log.push('callFunction=OK questions=' + ((res.questions || []).length));
     log.push('firstQ=' + JSON.stringify((res.questions || [])[0] || {}).slice(0, 160));
   } catch (e) {
     log.push('ERROR=' + (e && e.message || String(e)));
+    log.push('ERROR_OBJ=' + JSON.stringify(e, Object.getOwnPropertyNames(e || {})).slice(0, 800));
+    if (e && e.response) log.push('RESP=' + JSON.stringify(e.response).slice(0, 800));
   }
   out.textContent = log.join('\n');
 })();
