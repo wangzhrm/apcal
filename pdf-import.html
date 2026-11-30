@@ -228,6 +228,8 @@ function wrapBareLatex(text) {
   s = s.replace(/\\(?:dfrac|tfrac|cfrac|frac|sqrt|sum|int|lim|infty|theta|pi|cos|sin|tan|ln|log|cdot|times|pm|mp|le|ge|neq|approx|to|rightarrow|leftarrow|Rightarrow|Rightarrow|left|right|mathbb|mathrm|mathbf|text|quad|qquad|[a-zA-Z])(?:\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\})*/g, m => `$${m}$`);
   // 还原保护段
   s = s.replace(/\u0000(\d+)\u0000/g, (_, n) => holds[Number(n)]);
+  // 极限下标强制显示在 lim 正下方：\lim_{...} → \lim\limits_{...}（已带 limits 的跳过）
+  s = s.replace(/\\lim(?!\\limits)\s*_/g, m => m.replace(/_/, '\\limits_'));
   return s;
 }
 
