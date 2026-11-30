@@ -8,23 +8,17 @@
 const out = document.getElementById('out');
 const log = s => { out.textContent += '\n' + s; };
 (async () => {
-  const src = await fetch('admin-gate.js').then(r => r.text());
-  const key = src.match(/PUBLISHABLE_KEY = '([^']+)'/)[1];
-  const mk = () => cloudbase.init({ env: 'civil-prawn-d0gflguvzee35fad8', region: 'ap-shanghai', accessKey: key, auth: { detectSessionInUrl: true } });
-  const tryCall = async (label, app) => {
-    try {
-      const r = await app.callFunction({ name: 'adminAuth', data: { action: 'verify', token: 'bad' } });
-      log(label + ' CALL OK: ' + JSON.stringify(r).slice(0, 150));
-    } catch (e) { log(label + ' CALL ERR: ' + (e.code || '') + ' ' + e.message.slice(0, 100)); }
-  };
   try {
-    let app = mk();
+    const src = await fetch('admin-gate.js').then(r => r.text());
+    const key = src.match(/PUBLISHABLE_KEY = '([^']+)'/)[1];
+    const app = cloudbase.init({ env: 'civil-prawn-d0gflguvzee35fad8', region: 'ap-shanghai', accessKey: key, auth: { detectSessionInUrl: true } });
     try { await app.auth.signOut(); } catch (e) {}
+    const r = await app.auth.signInWithPassword({ username: 'apcal_svc', password: 'SvC@2026Calc!' });
+    log('signIn: ' + (r && r.error ? 'ERR ' + r.error.code : 'OK'));
     try {
-      const r = await app.auth.signInAnonymously();
-      log('anon signIn: ' + (r && r.error ? 'ERR ' + r.error.code : 'OK'));
-      await tryCall('anon', app);
-    } catch (e) { log('anon THROW: ' + e.message.slice(0, 120)); }
+      const c = await app.callFunction({ name: 'adminAuth', data: { action: 'verify', token: 'bad' } });
+      log('call adminAuth: ' + JSON.stringify(c).slice(0, 150));
+    } catch (e) { log('call ERR: ' + (e.code || '') + ' ' + e.message.slice(0, 100)); }
   } catch (e) { log('FATAL: ' + e.message); }
   log('DONE');
 })();
