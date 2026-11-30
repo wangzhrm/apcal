@@ -8,20 +8,23 @@
 const out = document.getElementById('out');
 const log = s => { out.textContent += '\n' + s; };
 (async () => {
+  const src = await fetch('admin-gate.js').then(r => r.text());
+  const key = src.match(/PUBLISHABLE_KEY = '([^']+)'/)[1];
+  const mk = () => cloudbase.init({ env: 'civil-prawn-d0gflguvzee35fad8', region: 'ap-shanghai', accessKey: key, auth: { detectSessionInUrl: true } });
+  const tryCall = async (label, app) => {
+    try {
+      const r = await app.callFunction({ name: 'adminAuth', data: { action: 'verify', token: 'bad' } });
+      log(label + ' CALL OK: ' + JSON.stringify(r).slice(0, 150));
+    } catch (e) { log(label + ' CALL ERR: ' + (e.code || '') + ' ' + e.message.slice(0, 100)); }
+  };
   try {
-    const src = await fetch('admin-gate.js').then(r => r.text());
-    const key = src.match(/PUBLISHABLE_KEY = '([^']+)'/)[1];
-    const app = cloudbase.init({ env: 'civil-prawn-d0gflguvzee35fad8', region: 'ap-shanghai', accessKey: key, auth: { detectSessionInUrl: true } });
-    log('init ok');
-    const candidates = ['ApCalc@2026', 'wang123', 'ApCalc@2025', 'apcalc@2026'];
-    for (const pw of candidates) {
-      try { await app.auth.signOut(); } catch (e) {}
-      try {
-        const r = await app.auth.signInWithPassword({ username: 'wangzhrm', password: pw });
-        const err = r && r.error;
-        log('pw[' + pw + '] -> ' + (err ? ('ERR ' + err.code) : 'OK user=' + JSON.stringify(r.data && r.data.user).slice(0,80)));
-      } catch (e) { log('pw[' + pw + '] -> THROW ' + e.message); }
-    }
+    let app = mk();
+    try { await app.auth.signOut(); } catch (e) {}
+    try {
+      const r = await app.auth.signInAnonymously();
+      log('anon signIn: ' + (r && r.error ? 'ERR ' + r.error.code : 'OK'));
+      await tryCall('anon', app);
+    } catch (e) { log('anon THROW: ' + e.message.slice(0, 120)); }
   } catch (e) { log('FATAL: ' + e.message); }
   log('DONE');
 })();
