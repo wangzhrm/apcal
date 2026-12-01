@@ -83,6 +83,12 @@
         <select id="sectionSel"></select>
       </div>
       <div class="row">
+        <label>资料来源：
+          <select id="importSource"><option value="">未指定来源</option></select>
+        </label>
+        <button class="small" onclick="openSourceModal()">管理来源</button>
+      </div>
+      <div class="row">
         <input type="file" id="pdfFile" accept="application/pdf" />
         <button class="primary" id="runBtn" onclick="runImport()">开始识别</button>
       </div>
@@ -104,6 +110,7 @@
       <div class="row">
         <select id="libChapter" onchange="fillSectionSelect($('#libSection'), this.value, { all: true })"></select>
         <select id="libSection"></select>
+        <select id="libSource"><option value="">全部来源</option><option value="unassigned">未指定来源</option></select>
         <select id="libPart">
           <option value="">全部部分</option>
           <option value="1A">1A 无计算器选择</option>
@@ -134,6 +141,22 @@
       <button class="primary" onclick="saveCodeModal()">保存</button>
       <span id="codeModalMsg" style="font-size:13px;color:#c33"></span>
     </div>
+  </div>
+</div>
+
+<!-- 资料来源管理弹窗 -->
+<div id="sourceModal" class="modal hidden" onclick="if(event.target===this) closeSourceModal()">
+  <div class="modal-box" style="width:min(520px,92vw)">
+    <div class="row"><b>管理资料来源</b><button class="ghost" style="margin-left:auto" onclick="closeSourceModal()">关闭</button></div>
+    <label>新增来源（例如：2024 AP Calculus BC 真题 / 教材课后习题）</label>
+    <div class="row">
+      <input type="text" id="sourceNewName" placeholder="输入来源名称" style="flex:1"
+             onkeydown="if(event.key==='Enter') addSource()">
+      <button class="primary" onclick="addSource()">添加</button>
+    </div>
+    <div id="sourceMsg" style="font-size:13px;color:#c33;min-height:18px"></div>
+    <div id="sourceList" style="margin-top:8px;max-height:320px;overflow:auto"></div>
+    <p class="muted small" style="margin-top:8px">删除来源后，已归入该来源的题目会变为「未指定来源」，题目本身不会删除。留空即不指定来源。</p>
   </div>
 </div>
 
@@ -186,6 +209,8 @@ function localOutline() {
 const STORE = { draft: [], lib: [] };
 // 知识点缓存：sectionId -> [{id, name}]，由 loadKnowledgePoints 填充
 let KP_CACHE = {};
+// 资料来源缓存：[{id, name}]，由 loadSources 填充
+let SOURCES = [];
 
 // ---------- 基础 ----------
 function setStatus(t) { $('#status').textContent = t; }
@@ -339,6 +364,7 @@ async function loadData(allowRelogin = false) {
   fillSectionSelect($('#sectionSel'), '');
   fillSectionSelect($('#libSection'), '', { all: true });
   onScopeChange();
+  await loadSources();
   setStatus('已连接 · ' + outline.length + ' 章 ' + secCount + ' 节');
   return true;
 }
@@ -431,12 +457,13 @@ function showTab(t) {
 
 // ---------- 导入 ----------
 function importMeta() {
+  const sourceId = toId($('#importSource').value);
   const scope = document.querySelector('input[name=scope]:checked').value;
-  if (scope === 'whole') return { chapterId: null, sectionId: null };
+  if (scope === 'whole') return { chapterId: null, sectionId: null, sourceId };
   const chapterId = toId($('#chapterSel').value);
   const sectionId = scope === 'section' ? toId($('#sectionSel').value) : null;
   if (!chapterId || (scope === 'section' && !sectionId)) throw new Error('请先选择章/节');
-  return { chapterId, sectionId };
+  return { chapterId, sectionId, sourceId };
 }
 
 async function runImport() {
@@ -475,6 +502,8 @@ async function runImport() {
             examPart: e.examPart || 'unassigned',
             chapterId: meta.chapterId,
             sectionId: meta.sectionId,
+            sourceId: meta.sourceId || null,
+            sourceName: meta.sourceId ? (SOURCES.find(s => s.id === meta.sourceId)?.name || '') : '',
             stem: q.stem,
             choices: q.choices || [],
             figures: q.figures || [],
@@ -581,7 +610,7 @@ function cardHtml(m, i) {
   <div class="card">
     <div class="meta">
       ${d.page ? `第 ${d.page} 页 · ` : ''}题号 ${esc(d.number)} · ${d.type === 'mc' ? '选择题' : '自由题'} ·
-      计算器：${esc(d.calculator)} · ${answerSrc}
+      计算器：${esc(d.calculator)} · ${answerSrc}${d.sourceName ? ` · 来源：${esc(d.sourceName)}` : ''}
     </div>
 
     <div class="row">
@@ -592,6 +621,7 @@ function cardHtml(m, i) {
       <select onchange="edit('${m}', ${i}, 'sectionId', this.value || null)">
         <option value="">未分配节</option>${sectionOpts(d.chapterId, d.sectionId)}
       </select>
+      <select onchange="onSourceChange('${m}', ${i}, this.value)">${sourceOptionsHtml(d.sourceId)}</select>
       ${reviewChk}
       ${m === 'lib' ? `<span class="kp-pick">知识点
         <select onchange="onKpChange(${i}, this.value)">${kpOptionsHtml(d)}</select>
@@ -712,6 +742,7 @@ async function loadLibrary() {
   const params = {
     chapterId: $('#libChapter').value || undefined,
     sectionId: $('#libSection').value || undefined,
+    sourceId: $('#libSource').value || undefined,
     examPart: $('#libPart').value || undefined,
     status: $('#libStatus').value || undefined,
   };
@@ -736,6 +767,99 @@ async function loadKnowledgePoints() {
   } catch (e) {
     console.warn('知识点加载失败', e);
   }
+}
+
+// ---------- 资料来源 ----------
+async function loadSources() {
+  try {
+    const { sources } = await call('examSystem', { action: 'sourceList' });
+    SOURCES = sources || [];
+  } catch (e) {
+    console.warn('资料来源加载失败', e);
+    SOURCES = [];
+  }
+  // 刷新所有来源下拉（保留当前值）
+  ['importSource', 'libSource'].forEach(id => {
+    const el = $('#' + id);
+    if (!el) return;
+    const cur = el.value;
+    const isLib = id === 'libSource';
+    const first = isLib
+      ? `<option value="">全部来源</option><option value="unassigned">未指定来源</option>`
+      : `<option value="">未指定来源</option>`;
+    el.innerHTML = first + SOURCES.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
+    if (cur && Array.from(el.options).some(o => o.value === cur)) el.value = cur;
+  });
+  if (!$('#sourceModal').classList.contains('hidden')) renderSourceList();
+}
+
+function sourceOptionsHtml(cur) {
+  let html = `<option value="" ${cur ? '' : 'selected'}>未指定来源</option>`;
+  html += SOURCES.map(s => `<option value="${esc(s.id)}" ${cur === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
+  return html;
+}
+
+// 题目卡片来源下拉变更：草稿只改本地；题库立即持久化
+async function onSourceChange(m, i, value) {
+  const d = STORE[m][i];
+  d.sourceId = value || null;
+  d.sourceName = value ? (SOURCES.find(s => s.id === value)?.name || '') : '';
+  if (m === 'lib' && d.id) {
+    try {
+      await call('updateQuestion', { id: d.id, patch: { sourceId: d.sourceId } });
+    } catch (e) {
+      alert('保存来源失败：' + e.message);
+    }
+  }
+}
+
+async function openSourceModal() {
+  $('#sourceModal').classList.remove('hidden');
+  $('#sourceMsg').textContent = '';
+  await loadSources();
+}
+function closeSourceModal() { $('#sourceModal').classList.add('hidden'); }
+
+function renderSourceList() {
+  const box = $('#sourceList');
+  if (!SOURCES.length) { box.innerHTML = '<p class="muted">暂无来源，请在上方添加。</p>'; return; }
+  box.innerHTML = SOURCES.map(s => `
+    <div class="row" style="border-bottom:1px solid var(--line);padding:6px 0">
+      <input type="text" value="${esc(s.name)}" data-src-id="${esc(s.id)}" class="src-name" style="flex:1">
+      <button class="small" onclick="renameSource('${esc(s.id)}')">保存</button>
+      <button class="small" onclick="deleteSource('${esc(s.id)}','${esc(s.name).replace(/'/g, "\\'")}')">删除</button>
+    </div>`).join('');
+}
+
+async function addSource() {
+  const name = $('#sourceNewName').value.trim();
+  if (!name) { $('#sourceMsg').textContent = '请输入来源名称'; return; }
+  try {
+    const r = await call('sources', { action: 'add', name });
+    $('#sourceNewName').value = '';
+    $('#sourceMsg').textContent = r.existed ? '该来源已存在' : '';
+    await loadSources();
+  } catch (e) { $('#sourceMsg').textContent = e.message; }
+}
+
+async function renameSource(id) {
+  const input = document.querySelector(`.src-name[data-src-id="${CSS.escape(id)}"]`);
+  const name = input ? input.value.trim() : '';
+  if (!name) { $('#sourceMsg').textContent = '名称不能为空'; return; }
+  try {
+    await call('sources', { action: 'rename', id, name });
+    $('#sourceMsg').textContent = '';
+    await loadSources();
+  } catch (e) { $('#sourceMsg').textContent = e.message; }
+}
+
+async function deleteSource(id, name) {
+  if (!confirm(`确定删除来源「${name}」吗？归入该来源的题目会变为未指定来源。`)) return;
+  try {
+    await call('sources', { action: 'remove', id });
+    $('#sourceMsg').textContent = '';
+    await loadSources();
+  } catch (e) { $('#sourceMsg').textContent = e.message; }
 }
 
 // 题目归属的节：优先题目自身的节，回退到题库筛选选中的节
