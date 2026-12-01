@@ -60,6 +60,7 @@
             <label><input type="radio" name="scope" value="section" onchange="onScopeChange()"> 按节</label>
             <select id="chapterSel" disabled onchange="onChapterChange()"></select>
             <select id="sectionSel" disabled></select>
+            <select id="sourceSel"><option value="">全部来源</option></select>
           </div>
           <div class="row">
             <span class="small muted">AP 分区：</span>
@@ -219,6 +220,8 @@ function currentScope() {
   const out = {};
   if (s === 'chapter') out.chapterIds = [$('#chapterSel').value];
   if (s === 'section') { out.chapterIds = [$('#chapterSel').value]; out.sectionIds = [$('#sectionSel').value]; }
+  const src = $('#sourceSel').value;
+  if (src) out.sourceIds = [src];
   return out;
 }
 async function loadPool() {
@@ -249,6 +252,7 @@ function renderPool() {
         <span class="num">#${esc(q.number)}</span>
         <span class="badge ${q.type === 'mc' ? 'mc' : 'frq'}">${q.type === 'mc' ? 'MCQ' : 'FRQ'}</span>
         <span class="badge">${esc(q.examPart)}</span>
+        ${q.sourceName ? `<span class="badge">来源：${esc(q.sourceName)}</span>` : ''}
         <span class="stats">${st}</span>
       </div>
       <div class="rendered">${displayText(q.stem)}</div>
@@ -293,9 +297,11 @@ async function generate() {
 }
 async function init() {
   try {
-    const [o, s] = await Promise.all([call('outline'), call('studentList')]);
+    const [o, s, src] = await Promise.all([call('outline'), call('studentList'), call('sourceList')]);
     outline = o.chapters; students = s.students;
     $('#chapterSel').innerHTML = outline.map(c => `<option value="${esc(c.id)}">第${c.no}章 ${esc(c.title_zh)}</option>`).join('');
+    $('#sourceSel').innerHTML = '<option value="">全部来源</option>' +
+      (src.sources || []).map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');
     onChapterChange(); onScopeChange();
     renderStudents();
     $('#status').textContent = `已连接 · ${outline.length} 章 · ${students.length} 名学生`;
