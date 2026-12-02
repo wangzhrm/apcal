@@ -29,20 +29,23 @@
     <button id="tabAn" onclick="showTab('analysis')">章节分析</button>
   </div>
 
-  <section id="viewGrade">
-    <div class="review-grid">
-      <div class="panel" style="max-height:78vh;overflow:auto">
-        <div class="row"><b>试卷</b><button class="small" onclick="loadPapers()">刷新</button></div>
-        <div id="paperList" class="col"></div>
-      </div>
-      <div class="panel" style="max-height:78vh;overflow:auto">
-        <div class="row"><b>已提交学生</b></div>
-        <div id="subList" class="col"><div class="muted small">请先选择左侧试卷</div></div>
-      </div>
-      <div class="panel" style="max-height:78vh;overflow:auto">
-        <div id="detailBox"><div class="muted">请选择一份已提交的答卷</div></div>
-      </div>
+  <!-- 左侧悬停抽屉：试卷 / 已提交学生 -->
+  <div id="reviewHot" class="edge-hotzone"></div>
+  <div id="reviewHandle" class="edge-handle">试卷 / 学生</div>
+  <aside id="reviewDrawer" class="edge-drawer">
+    <div class="row"><b>试卷与学生</b><span class="muted small">鼠标移开自动收起</span><button class="small" style="margin-left:auto" onclick="closeEdgeDrawer()">收起</button></div>
+    <div class="panel">
+      <div class="row"><b>试卷</b><button class="small" onclick="loadPapers()">刷新</button></div>
+      <div id="paperList" class="col"></div>
     </div>
+    <div class="panel">
+      <div class="row"><b>已提交学生</b></div>
+      <div id="subList" class="col"><div class="muted small">请先选择抽屉中的试卷</div></div>
+    </div>
+  </aside>
+
+  <section id="viewGrade">
+    <div class="panel"><div id="detailBox"><div class="muted">请从左侧抽屉选择试卷，再点开一位学生的答卷</div></div></div>
   </section>
 
   <section id="viewAnalysis" class="hidden">
@@ -63,6 +66,7 @@ function showTab(which) {
   $('#tabGrade').classList.toggle('active', which === 'grade');
   $('#tabAn').classList.toggle('active', which === 'analysis');
   if (which === 'analysis') loadAnalytics();
+  setEdgeDrawerVisible(which === 'grade');
 }
 function scopeText(p) {
   const s = p.scope || {};
@@ -242,6 +246,8 @@ async function loadAnalytics() {
   } catch (e) { $('#analyticsBox').innerHTML = '<div style="color:var(--red)">' + esc(e.message) + '</div>'; }
 }
 async function init() {
+  initEdgeDrawer();
+  setEdgeDrawerVisible(true);
   try { await loadPapers(); $('#status').textContent = '已连接'; }
   catch (e) { $('#status').textContent = '连接失败'; toast(e.message); }
 }
