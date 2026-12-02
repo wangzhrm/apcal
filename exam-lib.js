@@ -147,3 +147,49 @@ function displayWithFigures(text, figures = []) {
   return html;
 }
 
+
+// ---------- 左侧悬停抽屉 ----------
+let _edgeTimer = null;
+function initEdgeDrawer() {
+  const hot = document.querySelector('.edge-hotzone');
+  const handle = document.querySelector('.edge-handle');
+  const drawer = document.querySelector('.edge-drawer');
+  if (!drawer) return;
+  const open = () => {
+    clearTimeout(_edgeTimer);
+    drawer.classList.add('open');
+    if (handle) handle.classList.add('hidden');
+  };
+  const scheduleClose = () => {
+    clearTimeout(_edgeTimer);
+    _edgeTimer = setTimeout(() => {
+      drawer.classList.remove('open');
+      if (handle) handle.classList.remove('hidden');
+    }, 320);
+  };
+  [hot, handle].forEach(el => {
+    if (!el) return;
+    el.addEventListener('mouseenter', open);
+    el.addEventListener('click', open);
+    el.addEventListener('mouseleave', scheduleClose);
+  });
+  drawer.addEventListener('mouseenter', () => clearTimeout(_edgeTimer));
+  drawer.addEventListener('mouseleave', scheduleClose);
+}
+function closeEdgeDrawer() {
+  clearTimeout(_edgeTimer);
+  document.querySelectorAll('.edge-drawer').forEach(d => d.classList.remove('open'));
+  document.querySelectorAll('.edge-handle').forEach(h => h.classList.remove('hidden'));
+}
+function setEdgeDrawerVisible(visible) {
+  const hot = document.querySelector('.edge-hotzone');
+  const handle = document.querySelector('.edge-handle');
+  if (!visible) {
+    if (hot) hot.classList.add('hidden');
+    if (handle) handle.classList.add('hidden');
+    closeEdgeDrawer();
+  } else {
+    if (hot) hot.classList.remove('hidden');
+    if (handle && !document.querySelector('.edge-drawer.open')) handle.classList.remove('hidden');
+  }
+}
