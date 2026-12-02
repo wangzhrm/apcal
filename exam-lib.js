@@ -121,7 +121,11 @@ function markdownTablesToHtml(text) {
 
 // 题干/答案/选项的统一显示文本：先转表格，再包裸 LaTeX（与 pdf-import.html 完全一致）
 function displayText(text) {
-  return wrapBareLatex(markdownTablesToHtml(text));
+  if (!text) return '';
+  let s = markdownTablesToHtml(text);
+  // 压缩 Markdown 段落留下的空行：pre-wrap 下每个 \n\n 都会撑出一整行空白
+  s = s.replace(/\n{2,}/g, '\n');
+  return wrapBareLatex(s);
 }
 
 // 按 [[FIGn]] 占位符就地插图，未使用的图片附在末尾（与 pdf-import.html 一致）
