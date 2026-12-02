@@ -37,6 +37,10 @@
   .choice { display: flex; gap: 8px; margin: 3px 0; }
   .choice .label { flex: 0 0 20px; font-weight: 600; }
   .choice .rendered { flex: 1; }
+  .choice.correct { background: #e8f7ef; outline: 1px solid #2f855a; border-radius: 3px; padding: 1px 5px; }
+  .choice.correct .label { color: #27794c; }
+  .answer-note { margin: 7px 0 2px; color: #27794c; font-weight: 600; }
+  .answer-box { margin-top: 8px; padding: 9px 12px; background: #f3faf6; border-left: 3px solid #48a66e; }
   .write-area { margin-top: 14px; height: 118px;
     background: repeating-linear-gradient(to bottom, transparent 0, transparent 27px, #b9c2cf 27px, #b9c2cf 28px); }
   .toast { position: fixed; right: 18px; bottom: 18px; background: #1b2330; color: #fff;
@@ -56,7 +60,7 @@
 </head>
 <body>
 <div class="toolbar">
-  <b>试卷打印</b>
+  <b id="modeTitle">试卷打印</b>
   <span class="muted small" id="status">加载中…</span>
   <span class="grow"></span>
   <button onclick="location.href='exam-review.html'">返回阅卷</button>
@@ -67,32 +71,53 @@
 <script>
 const $ = s => document.querySelector(s);
 const $$ = s => Array.from(document.querySelectorAll(s));
-const paperId = new URLSearchParams(location.search).get('paper') || '';
+const params = new URLSearchParams(location.search);
+const paperId = params.get('paper') || '';
+const showAnswers = params.get('answers') === '1';
+if (showAnswers) $('#modeTitle').textContent = '试卷答案';
 function toast(msg) { $('#toast').textContent = msg; $('#toast').classList.remove('hidden'); setTimeout(() => $('#toast').classList.add('hidden'), 2500); }
 function renderPaper(data) {
   const qs = data.questions || [];
   if (!qs.length) { $('#paperBox').innerHTML = '<div class="muted">这份试卷没有可用题目</div>'; return; }
   let html = `<h1 class="paper-title">${esc(data.title || 'AP Calculus 练习卷')}</h1>`;
+  const letterOf = v => { const m = String(v || '').match(/[A-Da-d]/); return m ? m[0].toUpperCase() : ''; };
   qs.forEach((q, i) => {
     const stem = displayWithFigures(q.stem || '', q.figures || []);
+    const correct = showAnswers ? letterOf(q.answerMc) : '';
     let choicesHtml = '';
     if (q.type === 'mc' && Array.isArray(q.choices) && q.choices.length) {
-      choicesHtml = '<div class="choices">' + q.choices.map(c => `
-        <div class="choice"><span class="label">${esc(c.label || '')}.</span>
-          <span class="rendered">${displayText(c.text || '')}</span></div>`).join('') + '</div>';
+      choicesHtml = '<div class="choices">' + q.choices.map(c => {
+        const hit = correct && String(c.label || '').toUpperCase() === correct;
+        return `<div class="choice ${hit ? 'correct' : ''}"><span class="label">${esc(c.label || '')}.</span>
+          <span class="rendered">${displayText(c.text || '')}</span>${hit ? '<span class="answer-note">✓ 正确答案</span>' : ''}</div>`;
+      }).join('') + '</div>';
     }
-    const blank = q.type === 'frq' ? '<div class="write-area" aria-label="答题区域"></div>' : '';
+    let extra = '';
+    if (showAnswers) {
+      if (q.type === 'mc') {
+        extra = `<div class="answer-note">正确答案：${correct ? esc(correct) : (q.answerMc ? esc(q.answerMc) : '—')}</div>`;
+      } else {
+        extra = `<div class="answer-box"><b>参考答案：</b><div class="rendered">${q.answerText ? displayWithFigures(q.answerText, q.figures || []) : '<span class="muted">（暂无参考答案）</span>'}</div></div>`;
+      }
+    } else if (q.type === 'frq') {
+      extra = '<div class="write-area" aria-label="答题区域"></div>';
+    }
     html += `<div class="pq"><div class="qnum">${i + 1}.</div><div class="qbody">
-      <div class="rendered">${stem}</div>${choicesHtml}${blank}</div></div>`;
+      <div class="rendered">${stem}</div>${choicesHtml}${extra}</div></div>`;
   });
   $('#paperBox').innerHTML = html;
   $$('#paperBox .rendered').forEach(el => { if (window.renderMath) renderMath(el); });
-  $('#status').textContent = `共 ${qs.length} 题 · 不含答案`;
+  $('#status').textContent = `共 ${qs.length} 题 · ${showAnswers ? '含答案' : '不含答案'}`;
 }
 async function init() {
   if (!paperId) { $('#status').textContent = '链接缺少试卷编号'; $('#paperBox').innerHTML = '<div class="muted">链接缺少 paper 参数</div>'; return; }
   try {
-    const data = await call('paperQuestions', { paperId });
+    const payload = { paperId };
+    if (showAnswers) {
+      payload.withAnswers = true;
+      payload.adminToken = localStorage.getItem('apcal_admin_token_v1') || '';
+    }
+    const data = await call('paperQuestions', payload);
     renderPaper(data);
   } catch (e) {
     $('#status').textContent = '读取失败';
