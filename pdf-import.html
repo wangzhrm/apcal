@@ -43,7 +43,7 @@
   .outline .sec.sel { color: #2563eb; font-weight: 600; background: #eaf2ff; }
   .outline .cnt { font-weight: 400; color: #889; font-size: 10px; margin-left: 5px; }
   .rendered { background: #fafbff; border: 1px solid #e8ecf4; border-radius: 5px; padding: 6px 9px; margin: 5px 0; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
-  .rendered.answer { border-color: #d5e8d5; background: #f8fdf8; }
+  .rendered.answer { border-color: #d5e8d5; background: #f8fdf8; line-height: 1.35; padding: 5px 8px; }
   .rendered img { max-width: 100%; height: auto; }
   .md-table { border-collapse: collapse; margin: 6px 0; font-size: 12px; white-space: normal; }
   .md-table th, .md-table td { border: 1px solid #ccd4e0; padding: 3px 7px; text-align: center; }
@@ -297,7 +297,11 @@ function markdownTablesToHtml(text) {
 
 // 题干/答案/选项的统一显示文本：先转表格，再包裸 LaTeX
 function displayText(text) {
-  return wrapBareLatex(markdownTablesToHtml(text));
+  if (!text) return '';
+  let s = markdownTablesToHtml(text);
+  // 压缩 Markdown 段落留下的空行：pre-wrap 下每个 \n\n 都会撑出一整行空白
+  s = s.replace(/\n{2,}/g, '\n');
+  return wrapBareLatex(s);
 }
 
 async function pool(items, limit, fn) {
