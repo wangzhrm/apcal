@@ -89,6 +89,7 @@ async function loadPapers() {
       <div class="row small"><span class="badge">已分配 ${p.assigned}</span><span class="badge ${p.submitted ? 'ok' : ''}">已提交 ${p.submitted}</span></div>
       <div class="row" style="margin-top:5px">
         <button class="small" title="保留原卷，带着本题目的选题去组卷页重新生成" onclick="event.stopPropagation();copyPaper('${esc(p.id)}')">复制</button>
+        <button class="small" title="清空全班作答，学生重新打开原链接即可重考" onclick="event.stopPropagation();resetPaper('${esc(p.id)}')">重开全班</button>
         <button class="small danger" title="删除该试卷及全部作答、成绩" onclick="event.stopPropagation();delPaper('${esc(p.id)}')">删除</button>
       </div>
     </div>`).join('') || '<div class="muted small">还没有试卷</div>';
@@ -142,11 +143,61 @@ async function pickPaper(id) {
   loadPapers();
   const r = await call('submissionList', { paperId: id }); subs = r.submissions || [];
   $('#subList').innerHTML = subs.map(s => `
-    <div class="qcard ${currentAttempt === s.id ? 'sel' : ''}" style="cursor:pointer" onclick="pickAttempt('${esc(s.id)}')">
-      <div class="row"><b>${esc(s.studentName)}</b><span class="badge ${s.status === 'submitted' ? 'ok' : ''}">${s.status === 'submitted' ? '已提交' : '进行中'}</span></div>
-      <div class="small muted">${fmtTime(s.submittedAt)} · ${s.total}/${s.max} 分</div>
-    </div>`).join('') || '<div class="muted small">还没有学生提交</div>';
+    <div class="qcard ${currentAttempt === s.id ? 'sel' : ''}" ${s.id ? `style="cursor:pointer" onclick="pickAttempt('${esc(s.id)}')"` : ''}>
+      <div class="row"><b>${esc(s.studentName)}</b><span class="badge ${s.status === 'submitted' ? 'ok' : ''}">${s.status === 'submitted' ? '已提交' : s.status === 'not_started' ? '未开始' : '进行中'}</span></div>
+      <div class="small muted">${s.id ? `${fmtTime(s.submittedAt)} · ${s.total}/${s.max} 分` : '尚未打开考试链接'}</div>
+      <div class="row" style="margin-top:5px">
+        ${s.id ? `<button class="small" title="清除该生作答，学生重新打开原链接即可重考" onclick="event.stopPropagation();resetStudent('${esc(s.id)}')">重考</button>` : ''}
+        <button class="small danger" title="从这份试卷的名单中移除该生，并清除其作答" onclick="event.stopPropagation();removeStudent('${esc(s.studentId)}')">移除</button>
+      </div>
+    </div>`).join('') || '<div class="muted small">还没有分配学生</div>';
   $('#detailBox').innerHTML = '<div class="muted">请选择一份已提交的答卷</div>';
+}
+// 重开单人考试：清除旧作答，学生打开原链接自动新建 attempt
+async function resetStudent(attemptId) {
+  const s = subs.find(x => x.id === attemptId);
+  const name = s ? s.studentName : '该学生';
+  if (!confirm(`确定让「${name}」重考吗？该生已有作答和得分会被清除，重新打开原考试链接即可开始。`)) return;
+  try {
+    await call('attemptReset', { attemptId });
+    toast('已重置，学生打开原链接即可重考');
+    if (currentAttempt === attemptId) {
+      currentAttempt = null; detail = null;
+      $('#detailBox').innerHTML = '<div class="muted">请选择一份已提交的答卷</div>';
+    }
+    if (currentPaper) await pickPaper(currentPaper);
+  } catch (e) { toast(e.message); }
+}
+// 重开整份试卷：全班作答清空，分配名单保留
+async function resetPaper(paperId) {
+  const p = papers.find(x => x.id === paperId);
+  if (!confirm(`确定重开试卷「${p ? p.title : paperId}」吗？全班学生的作答和得分会被清除，重新打开原链接即可重考。`)) return;
+  try {
+    const r = await call('paperReset', { paperId });
+    toast(`已重置 ${r.removed} 份作答`);
+    currentAttempt = null; detail = null;
+    $('#detailBox').innerHTML = '<div class="muted">请选择一份已提交的答卷</div>';
+    if (currentPaper === paperId) await pickPaper(paperId);
+    else await loadPapers();
+  } catch (e) { toast(e.message); }
+}
+// 从试卷名单移除学生：解除分配并清除其作答
+async function removeStudent(studentId) {
+  if (!currentPaper) return;
+  const s = subs.find(x => x.studentId === studentId);
+  const name = s ? s.studentName : '该学生';
+  if (!confirm(`确定把「${name}」从这份试卷中移除吗？该生的作答、成绩和反馈链接都会清除，之后无法再用原链接进入这份试卷。`)) return;
+  try {
+    const attempt = subs.find(x => x.studentId === studentId);
+    await call('paperStudentRemove', { paperId: currentPaper, studentId });
+    toast('已移除该学生');
+    if (attempt && currentAttempt === attempt.id) {
+      currentAttempt = null; detail = null;
+      $('#detailBox').innerHTML = '<div class="muted">请选择一份已提交的答卷</div>';
+    }
+    await loadPapers();
+    await pickPaper(currentPaper);
+  } catch (e) { toast(e.message); }
 }
 async function pickAttempt(id) {
   currentAttempt = id;
