@@ -328,7 +328,12 @@ async function generate() {
   const params = {
     title: $('#paperTitle').value.trim(), mode, studentIds: students,
     questionIds: mode === 'manual' ? Array.from(selected) : [],
-    scope: currentScope(),
+    scope: {
+      ...currentScope(),
+      examParts: selectedParts(),
+      type: $('#typeSel').value,
+      calculator: $('#calcSel').value,
+    },
     random: {
       count: Number($('#randCount').value) || 10,
       avoidDone: $('#avoidDone').checked,
@@ -348,6 +353,65 @@ async function generate() {
     toast('试卷已生成');
   } catch (e) { toast('生成失败：' + e.message); }
 }
+function setRadio(name, value) {
+  const el = document.querySelector(`input[name=${name}][value="${value}"]`);
+  if (el) el.checked = true;
+}
+// 从阅卷页「复制」过来：还原选题、筛选、学生与时长，原试卷保持不变
+async function applyCopiedPaper() {
+  let raw;
+  try { raw = localStorage.getItem('apcal_paper_copy'); } catch (e) { return; }
+  if (!raw) return;
+  try { localStorage.removeItem('apcal_paper_copy'); } catch (e) {}
+  let state;
+  try { state = JSON.parse(raw); } catch (e) { toast('复制数据已损坏，已忽略'); return; }
+  showTab('paper');
+  const sc = state.scope || {}, rnd = state.random || {}, tm = state.timing || {};
+  $('#paperTitle').value = state.title || '';
+
+  const secs = Array.isArray(sc.sectionIds) ? sc.sectionIds : [];
+  const chs = Array.isArray(sc.chapterIds) ? sc.chapterIds : [];
+  setRadio('scope', secs.length ? 'section' : (chs.length ? 'chapter' : 'all'));
+  onScopeChange();
+  if (chs.length) { $('#chapterSel').value = chs[0]; onChapterChange(); }
+  if (secs.length) $('#sectionSel').value = secs[0];
+  if (sc.sourceIds && sc.sourceIds.length) $('#sourceSel').value = sc.sourceIds[0];
+  const parts = Array.isArray(sc.examParts) ? sc.examParts : [];
+  $$('.part').forEach(c => { c.checked = parts.length ? parts.includes(c.value) : true; });
+  if (sc.type) $('#typeSel').value = sc.type;
+  if (sc.calculator) $('#calcSel').value = sc.calculator;
+
+  setRadio('gmode', state.mode || 'manual');
+  onModeChange();
+  $('#randCount').value = Number(rnd.count) || 10;
+  $('#avoidDone').checked = !!rnd.avoidDone;
+  $('#retryWrong').checked = !!rnd.retryWrong;
+
+  if (tm.mode === 'custom' && Number(tm.minutes) > 0) {
+    setRadio('timing', 'custom'); $('#customMinutes').value = tm.minutes;
+  } else if (tm.mode === 'unlimited') {
+    setRadio('timing', 'unlimited');
+  } else {
+    setRadio('timing', 'suggest');
+  }
+  refreshTiming();
+
+  const stuIds = new Set(Array.isArray(state.studentIds) ? state.studentIds : []);
+  $$('.stuChk').forEach(c => { c.checked = stuIds.size ? stuIds.has(c.value) : true; });
+
+  selected = new Set(Array.isArray(state.questionIds) ? state.questionIds : []);
+  await loadPool();
+  const valid = new Set(pool.map(q => q.id));
+  const before = selected.size;
+  selected = new Set(Array.from(selected).filter(id => valid.has(id)));
+  if (selected.size !== before) {
+    renderPool();
+    toast(`已跳过 ${before - selected.size} 道已不在题库中的题目`);
+  } else {
+    toast('已载入原试卷选题，可调整后重新生成');
+  }
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
 async function init() {
   try {
     const [o, s, src] = await Promise.all([call('outline'), call('studentList'), call('sourceList')]);
@@ -358,6 +422,7 @@ async function init() {
     onChapterChange(); onScopeChange();
     renderStudents();
     refreshTiming();
+    try { await applyCopiedPaper(); } catch (e) { toast('载入复制试卷失败：' + e.message); }
     $('#status').textContent = `已连接 · ${outline.length} 章 · ${students.length} 名学生`;
   } catch (e) {
     $('#status').textContent = '连接失败';
