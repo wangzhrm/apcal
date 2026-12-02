@@ -67,17 +67,17 @@
     if (!box) {
       box = document.createElement('div');
       box.id = 'adminGateBox';
-      box.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#eef2f8;display:flex;align-items:center;justify-content:center;font-family:system-ui,"PingFang SC","Microsoft YaHei",sans-serif';
+      box.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#f5f7fb;display:flex;align-items:center;justify-content:center;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",sans-serif;font-size:13px;line-height:1.45;color:#1b2432';
       box.innerHTML =
         '<div style="background:#fff;border-radius:10px;box-shadow:0 8px 32px #1f2d3d22;padding:28px 30px;width:min(390px,92vw)">' +
-        '<div style="font-size:19px;font-weight:700;color:#1f2d3d;margin-bottom:4px">AP Calculus · 管理入口</div>' +
-        '<div style="font-size:13px;color:#667;margin-bottom:20px">请输入管理员账号以继续</div>' +
-        '<label for="adminGateUser" style="display:block;font-size:13px;color:#445;margin-bottom:5px">用户名</label>' +
-        '<input id="adminGateUser" autocomplete="username" style="width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid #ccd;border-radius:5px;font-size:14px;margin-bottom:14px">' +
-        '<label for="adminGatePass" style="display:block;font-size:13px;color:#445;margin-bottom:5px">密码</label>' +
-        '<input id="adminGatePass" type="password" autocomplete="current-password" style="width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid #ccd;border-radius:5px;font-size:14px">' +
-        '<div id="adminGateMsg" style="min-height:18px;color:#c33;font-size:12px;margin-top:8px"></div>' +
-        '<button id="adminGateBtn" style="width:100%;background:#2e7dff;color:#fff;border:0;border-radius:5px;padding:10px;font-size:14px;cursor:pointer;margin-top:6px">登录</button>' +
+        '<div style="font-size:16px;font-weight:650;color:#1b2432;margin-bottom:3px">AP Calculus · 管理入口</div>' +
+        '<div style="font-size:11px;color:#667085;margin-bottom:13px">请输入管理员账号以继续</div>' +
+        '<label for="adminGateUser" style="display:block;font-size:12px;color:#445;margin-bottom:4px">用户名</label>' +
+        '<input id="adminGateUser" autocomplete="username" style="width:100%;box-sizing:border-box;padding:6px 9px;border:1px solid #cdd5e0;border-radius:5px;font-size:13px;margin-bottom:10px">' +
+        '<label for="adminGatePass" style="display:block;font-size:12px;color:#445;margin-bottom:4px">密码</label>' +
+        '<input id="adminGatePass" type="password" autocomplete="current-password" style="width:100%;box-sizing:border-box;padding:6px 9px;border:1px solid #cdd5e0;border-radius:5px;font-size:13px">' +
+        '<div id="adminGateMsg" style="min-height:16px;color:#c53030;font-size:11px;margin-top:6px"></div>' +
+        '<button id="adminGateBtn" style="width:100%;background:#2563eb;color:#fff;border:0;border-radius:5px;padding:7px;font-size:13px;cursor:pointer;margin-top:5px">登录</button>' +
         '</div>';
       document.body.appendChild(box);
       document.getElementById('adminGateBtn').addEventListener('click', submit);
