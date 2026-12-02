@@ -373,7 +373,12 @@ async function applyCopiedPaper() {
   const chs = Array.isArray(sc.chapterIds) ? sc.chapterIds : [];
   setRadio('scope', secs.length ? 'section' : (chs.length ? 'chapter' : 'all'));
   onScopeChange();
-  if (chs.length) { $('#chapterSel').value = chs[0]; onChapterChange(); }
+  let chapId = chs[0] || '';
+  if (secs.length && !chapId) {
+    const host = outline.find(c => (c.sections || []).some(s => s.id === secs[0]));
+    chapId = host ? host.id : '';
+  }
+  if (chapId) { $('#chapterSel').value = chapId; onChapterChange(); }
   if (secs.length) $('#sectionSel').value = secs[0];
   if (sc.sourceIds && sc.sourceIds.length) $('#sourceSel').value = sc.sourceIds[0];
   const parts = Array.isArray(sc.examParts) ? sc.examParts : [];
