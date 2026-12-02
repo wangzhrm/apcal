@@ -50,7 +50,7 @@
 
   <!-- 组卷 -->
   <section id="viewPaper" class="hidden">
-    <div class="grid2">
+    <div>
       <div>
         <div class="panel">
           <div class="row"><b>① 筛选范围</b></div>
@@ -68,7 +68,7 @@
             <label class="chk"><input type="checkbox" class="part" value="1B" checked> I-B</label>
             <label class="chk"><input type="checkbox" class="part" value="2A" checked> II-A</label>
             <label class="chk"><input type="checkbox" class="part" value="2B" checked> II-B</label>
-            <select id="typeSel"><option value="">题型不限</option><option value="mc">选择题 MCQ</option><option value="frq">自由回答 FRQ</option></select>
+            <select id="typeSel" onchange="refreshTiming()"><option value="">题型不限</option><option value="mc">选择题 MCQ</option><option value="frq">自由回答 FRQ</option></select>
             <select id="calcSel"><option value="">计算器不限</option><option value="no">不允许计算器</option><option value="yes">允许计算器</option></select>
             <button class="primary" onclick="loadPool()">查询题目</button>
           </div>
@@ -101,7 +101,7 @@
           <div id="manualBox" class="row small muted">在左侧题库勾选题目，按勾选顺序组卷。</div>
           <div id="randomBox" class="hidden">
             <div class="row">
-              <span>随机总数</span><input type="number" id="randCount" value="10" min="1" max="200" style="width:80px">
+              <span>随机总数</span><input type="number" id="randCount" value="10" min="1" max="200" style="width:80px" oninput="refreshTiming()">
               <label class="chk"><input type="checkbox" id="avoidDone"> 避开学生之前做过的题</label>
               <label class="chk"><input type="checkbox" id="retryWrong"> 优先再次练习之前做错的题</label>
             </div>
@@ -115,6 +115,19 @@
               <tr><td>Section II, Part B</td><td>自由回答</td><td>否</td><td>4</td><td>60 分钟</td></tr>
             </tbody></table>
             <div class="muted">按 AP Calculus BC 标准生成 45 道 MCQ + 6 道 FRQ；题库不足时会用同题型题目补齐并提示。</div>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <b>已选题目</b><span id="selectedSummary" class="badge">MCQ 0 · FRQ 0 · 共 0 题</span>
+          </div>
+          <div class="row">
+            <b>考试时长</b><span id="timingHint" class="small muted"></span>
+          </div>
+          <div class="row">
+            <label><input type="radio" name="timing" value="suggest" checked onchange="onTimingChange()"> 按建议</label>
+            <label><input type="radio" name="timing" value="unlimited" onchange="onTimingChange()"> 不限时</label>
+            <label><input type="radio" name="timing" value="custom" onchange="onTimingChange()"> 自定义</label>
+            <input type="number" id="customMinutes" min="1" max="600" value="60" style="width:80px" disabled>
+            <span class="small muted">分钟</span>
           </div>
           <div class="row" style="margin-top:10px">
             <input type="text" id="paperTitle" placeholder="试卷标题（留空自动生成）" style="flex:1">
@@ -166,7 +179,38 @@ function onModeChange() {
   $('#manualBox').classList.toggle('hidden', m !== 'manual');
   $('#randomBox').classList.toggle('hidden', m !== 'random');
   $('#fullBox').classList.toggle('hidden', m !== 'full');
+  refreshTiming();
 }
+function selectedBreakdown() {
+  let mc = 0, frq = 0;
+  const byId = new Map(pool.map(q => [q.id, q]));
+  selected.forEach(id => {
+    const q = byId.get(id);
+    if (!q) return;
+    if (q.type === 'frq') frq++; else mc++;
+  });
+  return { mc, frq, total: mc + frq };
+}
+function suggestedMinutes() {
+  const mode = document.querySelector('input[name=gmode]:checked').value;
+  if (mode === 'full') return 195;
+  if (mode === 'random') {
+    const n = Math.max(1, Number($('#randCount').value) || 10);
+    const t = $('#typeSel').value;
+    return Math.max(20, n * (t === 'frq' ? 15 : 2));
+  }
+  const b = selectedBreakdown();
+  return Math.max(20, b.mc * 2 + b.frq * 15);
+}
+function refreshTiming() {
+  const b = selectedBreakdown();
+  $('#selectedSummary').textContent = `MCQ ${b.mc} · FRQ ${b.frq} · 共 ${b.total} 题`;
+  $('#timingHint').textContent = `建议 ${suggestedMinutes()} 分钟（MCQ 每题 2 分 · FRQ 每题 15 分 · 最少 20 分）`;
+  const t = document.querySelector('input[name=timing]:checked').value;
+  $('#customMinutes').disabled = t !== 'custom';
+  if (t === 'suggest') $('#customMinutes').value = suggestedMinutes();
+}
+function onTimingChange() { refreshTiming(); }
 function renderStudents() {
   $('#stuCount').textContent = `共 ${students.length} 人`;
   $('#stuBody').innerHTML = students.map(s => `<tr>
@@ -237,7 +281,9 @@ async function loadPool() {
   } catch (e) { $('#poolBox').innerHTML = '<div style="color:var(--red)">' + esc(e.message) + '</div>'; }
 }
 function renderPool() {
-  $('#poolCount').textContent = `共 ${pool.length} 题，已选 ${selected.size} 题`;
+  const bd = selectedBreakdown();
+  $('#poolCount').textContent = `共 ${pool.length} 题，已选 ${bd.total} 题（MCQ ${bd.mc} · FRQ ${bd.frq}）`;
+  refreshTiming();
   $('#poolBox').innerHTML = pool.map(q => {
     const st = selectedStudents().map(sid => {
       const v = stats[sid + '|' + q.id] || { done: 0, wrong: 0 };
@@ -266,13 +312,19 @@ function toggleSelect(id, v) {
   if (v) selected.add(id); else selected.delete(id);
   const card = document.querySelector(`.qcard[data-id="${id}"]`);
   if (card) card.classList.toggle('sel', v);
-  $('#poolCount').textContent = `共 ${pool.length} 题，已选 ${selected.size} 题`;
+  const bd = selectedBreakdown();
+  $('#poolCount').textContent = `共 ${pool.length} 题，已选 ${bd.total} 题（MCQ ${bd.mc} · FRQ ${bd.frq}）`;
+  refreshTiming();
 }
 function selectAll(v) { pool.forEach(q => v ? selected.add(q.id) : selected.delete(q.id)); renderPool(); }
 async function generate() {
   const students = selectedStudents();
   if (!students.length) { toast('请至少选择一名学生'); return; }
   const mode = document.querySelector('input[name=gmode]:checked').value;
+  const timingMode = document.querySelector('input[name=timing]:checked').value;
+  const timing = timingMode === 'custom'
+    ? { mode: 'custom', minutes: Math.max(1, Number($('#customMinutes').value) || 60) }
+    : { mode: timingMode };
   const params = {
     title: $('#paperTitle').value.trim(), mode, studentIds: students,
     questionIds: mode === 'manual' ? Array.from(selected) : [],
@@ -283,6 +335,7 @@ async function generate() {
       retryWrong: $('#retryWrong').checked,
     },
     full: mode === 'full',
+    timing,
   };
   if (mode === 'manual' && !params.questionIds.length) { toast('请在题库里勾选题目'); return; }
   $('#genResult').classList.add('hidden');
@@ -304,6 +357,7 @@ async function init() {
       (src.sources || []).map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');
     onChapterChange(); onScopeChange();
     renderStudents();
+    refreshTiming();
     $('#status').textContent = `已连接 · ${outline.length} 章 · ${students.length} 名学生`;
   } catch (e) {
     $('#status').textContent = '连接失败';
