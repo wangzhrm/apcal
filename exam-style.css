@@ -61,6 +61,13 @@ main { max-width: 1480px; margin: 0 auto; padding: 14px 18px 18px; }
 .edge-drawer.open { transform: translateX(0); }
 .edge-drawer .panel { box-shadow: none; }
 .edge-drawer table { font-size: 12px; }
+/* 阅卷抽屉：试卷 / 学生两列并排，整体更宽 */
+.edge-drawer.wide { width: min(720px, 94vw); }
+.drawer-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: start; }
+.drawer-cols > .panel { min-width: 0; padding: 9px 10px; margin-bottom: 0; }
+.drawer-cols .drawer-scroll { max-height: calc(100vh - 132px); overflow-y: auto; overscroll-behavior: contain; padding-right: 2px; }
+.drawer-cols .qcard { padding: 7px 9px; }
+@media (max-width: 760px) { .drawer-cols { grid-template-columns: 1fr; } .edge-drawer.wide { width: min(420px, 94vw); } }
 button, input, select, textarea { font: inherit; }
 button { border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 5px; padding: 4px 10px; cursor: pointer; transition: background .15s, border-color .15s, color .15s; }
 button:hover:not(:disabled) { border-color: var(--blue); color: var(--blue); }
