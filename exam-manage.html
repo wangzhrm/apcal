@@ -48,99 +48,98 @@
     </div>
   </section>
 
+  <!-- 左侧悬停抽屉：选择学生 / 组卷方式 -->
+  <div id="manageHot" class="edge-hotzone"></div>
+  <div id="manageHandle" class="edge-handle">组卷设置</div>
+  <aside id="manageDrawer" class="edge-drawer">
+    <div class="row"><b>组卷设置</b><span class="muted small">鼠标移开自动收起</span><button class="small" style="margin-left:auto" onclick="closeEdgeDrawer()">收起</button></div>
+    <div class="panel">
+      <div class="row"><b>③ 选择学生</b><span class="muted small">题目卡片右上角显示这些学生的做题/错误次数</span></div>
+      <div id="stuPicker" class="row"></div>
+      <div class="row"><button class="small" onclick="pickAllStudents(true)">全选学生</button><button class="small" onclick="pickAllStudents(false)">清空</button></div>
+    </div>
+    <div class="panel">
+      <div class="row"><b>④ 组卷方式</b></div>
+      <div class="row">
+        <label><input type="radio" name="gmode" value="manual" checked onchange="onModeChange()"> 手动选择</label>
+        <label><input type="radio" name="gmode" value="random" onchange="onModeChange()"> 随机抽取</label>
+        <label><input type="radio" name="gmode" value="full" onchange="onModeChange()"> 全真模拟卷</label>
+      </div>
+      <div id="manualBox" class="row small muted">在题库中勾选题目，按勾选顺序组卷。</div>
+      <div id="randomBox" class="hidden">
+        <div class="row">
+          <span>随机总数</span><input type="number" id="randCount" value="10" min="1" max="200" style="width:80px" oninput="refreshTiming()">
+          <label class="chk"><input type="checkbox" id="avoidDone"> 避开学生之前做过的题</label>
+          <label class="chk"><input type="checkbox" id="retryWrong"> 优先再次练习之前做错的题</label>
+        </div>
+        <div class="row small muted">按上面筛选范围抽题；题量不足时会提示。</div>
+      </div>
+      <div id="fullBox" class="hidden small">
+        <table><thead><tr><th>Section</th><th>题型</th><th>计算器</th><th>题数</th><th>时间</th></tr></thead><tbody>
+          <tr><td>Section I, Part A</td><td>选择题</td><td>否</td><td>30</td><td>60 分钟</td></tr>
+          <tr><td>Section I, Part B</td><td>选择题</td><td>是</td><td>15</td><td>45 分钟</td></tr>
+          <tr><td>Section II, Part A</td><td>自由回答</td><td>是</td><td>2</td><td>30 分钟</td></tr>
+          <tr><td>Section II, Part B</td><td>自由回答</td><td>否</td><td>4</td><td>60 分钟</td></tr>
+        </tbody></table>
+        <div class="muted">按 AP Calculus BC 标准生成 45 道 MCQ + 6 道 FRQ；题库不足时会用同题型题目补齐并提示。</div>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <b>已选题目</b><span id="selectedSummary" class="badge">MCQ 0 · FRQ 0 · 共 0 题</span>
+      </div>
+      <div class="row">
+        <b>考试时长</b><span id="timingHint" class="small muted"></span>
+      </div>
+      <div class="row">
+        <label><input type="radio" name="timing" value="suggest" checked onchange="onTimingChange()"> 按建议</label>
+        <label><input type="radio" name="timing" value="unlimited" onchange="onTimingChange()"> 不限时</label>
+        <label><input type="radio" name="timing" value="custom" onchange="onTimingChange()"> 自定义</label>
+        <input type="number" id="customMinutes" min="1" max="600" value="60" style="width:80px" disabled>
+        <span class="small muted">分钟</span>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <input type="text" id="paperTitle" placeholder="试卷标题（留空自动生成）" style="flex:1">
+        <button class="primary" onclick="generate()">生成试卷并获取链接</button>
+      </div>
+      <div id="genResult" class="hidden">
+        <div class="row"><b>已生成</b><span id="genInfo" class="small muted"></span></div>
+        <div class="urlbox"><code id="examUrl"></code><button class="small" onclick="copyText($('#examUrl').textContent)">复制链接</button></div>
+        <div id="genWarn" class="small" style="color:var(--amber)"></div>
+        <div class="row small"><a href="exam-review.html">前往阅卷与分析 →</a></div>
+      </div>
+    </div>
+  </aside>
+
   <!-- 组卷 -->
   <section id="viewPaper" class="hidden">
-    <div>
-      <div>
-        <div class="panel">
-          <div class="row"><b>① 筛选范围</b></div>
-          <div class="row">
-            <label><input type="radio" name="scope" value="all" checked onchange="onScopeChange()"> 整个课程</label>
-            <label><input type="radio" name="scope" value="chapter" onchange="onScopeChange()"> 按章</label>
-            <label><input type="radio" name="scope" value="section" onchange="onScopeChange()"> 按节</label>
-            <select id="chapterSel" disabled onchange="onChapterChange()"></select>
-            <select id="sectionSel" disabled></select>
-            <select id="sourceSel"><option value="">全部来源</option></select>
-          </div>
-          <div class="row">
-            <span class="small muted">AP 分区：</span>
-            <label class="chk"><input type="checkbox" class="part" value="1A" checked> I-A</label>
-            <label class="chk"><input type="checkbox" class="part" value="1B" checked> I-B</label>
-            <label class="chk"><input type="checkbox" class="part" value="2A" checked> II-A</label>
-            <label class="chk"><input type="checkbox" class="part" value="2B" checked> II-B</label>
-            <select id="typeSel" onchange="refreshTiming()"><option value="">题型不限</option><option value="mc">选择题 MCQ</option><option value="frq">自由回答 FRQ</option></select>
-            <select id="calcSel"><option value="">计算器不限</option><option value="no">不允许计算器</option><option value="yes">允许计算器</option></select>
-            <button class="primary" onclick="loadPool()">查询题目</button>
-          </div>
-        </div>
-
-        <div class="panel">
-          <div class="row">
-            <b>② 题库</b><span class="muted small" id="poolCount"></span>
-            <button class="small" onclick="selectAll(true)">全选</button>
-            <button class="small" onclick="selectAll(false)">清空</button>
-          </div>
-          <div class="list" id="poolBox"><div class="muted">先点「查询题目」</div></div>
-        </div>
+    <div class="panel">
+      <div class="row"><b>① 筛选范围</b><span class="muted small">选好条件后点「查询题目」；学生与组卷方式在左侧抽屉</span></div>
+      <div class="row">
+        <label><input type="radio" name="scope" value="all" checked onchange="onScopeChange()"> 整个课程</label>
+        <label><input type="radio" name="scope" value="chapter" onchange="onScopeChange()"> 按章</label>
+        <label><input type="radio" name="scope" value="section" onchange="onScopeChange()"> 按节</label>
+        <select id="chapterSel" disabled onchange="onChapterChange()"></select>
+        <select id="sectionSel" disabled></select>
+        <select id="sourceSel"><option value="">全部来源</option></select>
       </div>
-
-      <div>
-        <div class="panel">
-          <div class="row"><b>③ 选择学生</b><span class="muted small">题目卡片右上角显示这些学生的做题/错误次数</span></div>
-          <div id="stuPicker" class="row"></div>
-          <div class="row"><button class="small" onclick="pickAllStudents(true)">全选学生</button><button class="small" onclick="pickAllStudents(false)">清空</button></div>
-        </div>
-
-        <div class="panel">
-          <div class="row"><b>④ 组卷方式</b></div>
-          <div class="row">
-            <label><input type="radio" name="gmode" value="manual" checked onchange="onModeChange()"> 手动选择</label>
-            <label><input type="radio" name="gmode" value="random" onchange="onModeChange()"> 随机抽取</label>
-            <label><input type="radio" name="gmode" value="full" onchange="onModeChange()"> 全真模拟卷</label>
-          </div>
-          <div id="manualBox" class="row small muted">在左侧题库勾选题目，按勾选顺序组卷。</div>
-          <div id="randomBox" class="hidden">
-            <div class="row">
-              <span>随机总数</span><input type="number" id="randCount" value="10" min="1" max="200" style="width:80px" oninput="refreshTiming()">
-              <label class="chk"><input type="checkbox" id="avoidDone"> 避开学生之前做过的题</label>
-              <label class="chk"><input type="checkbox" id="retryWrong"> 优先再次练习之前做错的题</label>
-            </div>
-            <div class="row small muted">按上面筛选范围抽题；题量不足时会提示。</div>
-          </div>
-          <div id="fullBox" class="hidden small">
-            <table><thead><tr><th>Section</th><th>题型</th><th>计算器</th><th>题数</th><th>时间</th></tr></thead><tbody>
-              <tr><td>Section I, Part A</td><td>选择题</td><td>否</td><td>30</td><td>60 分钟</td></tr>
-              <tr><td>Section I, Part B</td><td>选择题</td><td>是</td><td>15</td><td>45 分钟</td></tr>
-              <tr><td>Section II, Part A</td><td>自由回答</td><td>是</td><td>2</td><td>30 分钟</td></tr>
-              <tr><td>Section II, Part B</td><td>自由回答</td><td>否</td><td>4</td><td>60 分钟</td></tr>
-            </tbody></table>
-            <div class="muted">按 AP Calculus BC 标准生成 45 道 MCQ + 6 道 FRQ；题库不足时会用同题型题目补齐并提示。</div>
-          </div>
-          <div class="row" style="margin-top:8px">
-            <b>已选题目</b><span id="selectedSummary" class="badge">MCQ 0 · FRQ 0 · 共 0 题</span>
-          </div>
-          <div class="row">
-            <b>考试时长</b><span id="timingHint" class="small muted"></span>
-          </div>
-          <div class="row">
-            <label><input type="radio" name="timing" value="suggest" checked onchange="onTimingChange()"> 按建议</label>
-            <label><input type="radio" name="timing" value="unlimited" onchange="onTimingChange()"> 不限时</label>
-            <label><input type="radio" name="timing" value="custom" onchange="onTimingChange()"> 自定义</label>
-            <input type="number" id="customMinutes" min="1" max="600" value="60" style="width:80px" disabled>
-            <span class="small muted">分钟</span>
-          </div>
-          <div class="row" style="margin-top:10px">
-            <input type="text" id="paperTitle" placeholder="试卷标题（留空自动生成）" style="flex:1">
-            <button class="primary" onclick="generate()">生成试卷并获取链接</button>
-          </div>
-          <div id="genResult" class="hidden">
-            <div class="row"><b>已生成</b><span id="genInfo" class="small muted"></span></div>
-            <div class="urlbox"><code id="examUrl"></code><button class="small" onclick="copyText($('#examUrl').textContent)">复制链接</button></div>
-            <div id="genWarn" class="small" style="color:var(--amber)"></div>
-            <div class="row small"><a href="exam-review.html">前往阅卷与分析 →</a></div>
-          </div>
-        </div>
+      <div class="row">
+        <span class="small muted">AP 分区：</span>
+        <label class="chk"><input type="checkbox" class="part" value="1A" checked> I-A</label>
+        <label class="chk"><input type="checkbox" class="part" value="1B" checked> I-B</label>
+        <label class="chk"><input type="checkbox" class="part" value="2A" checked> II-A</label>
+        <label class="chk"><input type="checkbox" class="part" value="2B" checked> II-B</label>
+        <select id="typeSel" onchange="refreshTiming()"><option value="">题型不限</option><option value="mc">选择题 MCQ</option><option value="frq">自由回答 FRQ</option></select>
+        <select id="calcSel"><option value="">计算器不限</option><option value="no">不允许计算器</option><option value="yes">允许计算器</option></select>
+        <button class="primary" onclick="loadPool()">查询题目</button>
       </div>
+    </div>
+
+    <div class="panel">
+      <div class="row">
+        <b>② 题库</b><span class="muted small" id="poolCount"></span>
+        <button class="small" onclick="selectAll(true)">全选</button>
+        <button class="small" onclick="selectAll(false)">清空</button>
+      </div>
+      <div id="poolBox"><div class="muted">先点「查询题目」</div></div>
     </div>
   </section>
 </main>
@@ -162,6 +161,7 @@ function showTab(which) {
   $('#viewPaper').classList.toggle('hidden', which !== 'paper');
   $('#tabStudent').classList.toggle('active', which === 'student');
   $('#tabPaper').classList.toggle('active', which === 'paper');
+  setEdgeDrawerVisible(which === 'paper');
 }
 function onScopeChange() {
   const s = document.querySelector('input[name=scope]:checked').value;
@@ -418,6 +418,8 @@ async function applyCopiedPaper() {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 async function init() {
+  initEdgeDrawer();
+  setEdgeDrawerVisible(false);
   try {
     const [o, s, src] = await Promise.all([call('outline'), call('studentList'), call('sourceList')]);
     outline = o.chapters; students = s.students;
