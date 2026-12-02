@@ -6,53 +6,62 @@
 <title>AP Calculus 题库</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
 <style>
-  body { font-family: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif; margin: 0; background: #f5f6fa; color: #222; }
-  header { background: #1f2d3d; color: #fff; padding: 12px 20px; display: flex; gap: 16px; align-items: center; }
-  header button { background: none; border: none; color: #aab; font-size: 15px; cursor: pointer; padding: 6px 10px; }
-  header button.on { color: #fff; border-bottom: 2px solid #4fc3f7; }
-  header nav { display: flex; gap: 14px; margin-left: 10px; padding-left: 14px; border-left: 1px solid #556; }
-  header nav a { color: #cde; font-size: 13px; text-decoration: none; cursor: pointer; }
-  header nav a:hover { color: #fff; text-decoration: underline; }
-  #status { margin-left: auto; font-size: 13px; color: #cde; }
-  main { padding: 20px; max-width: 1100px; margin: auto; }
-  .panel { background: #fff; border-radius: 8px; padding: 16px; margin-bottom: 16px; box-shadow: 0 1px 3px #0001; }
-  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 8px; }
-  select, input[type=text], textarea { padding: 6px; border: 1px solid #ccd; border-radius: 4px; font-size: 14px; }
-  textarea { width: 100%; min-height: 60px; box-sizing: border-box; font-family: inherit; }
-  button.primary { background: #2e7dff; color: #fff; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; font-size: 13px; line-height: 1.45; margin: 0; background: #f5f7fb; color: #1b2432; }
+  ::selection { background: #dbeafe; }
+  header { background: #fff; border-bottom: 1px solid #e2e7ef; padding: 7px 18px; display: flex; gap: 14px; align-items: center; position: sticky; top: 0; z-index: 20; }
+  header b { font-size: 15px; font-weight: 650; white-space: nowrap; }
+  header button { background: none; border: none; color: #667085; font-size: 12px; cursor: pointer; padding: 3px 7px; border-radius: 5px; }
+  header button:hover { color: #2563eb; background: #eaf2ff; }
+  header button.on { color: #2563eb; border-bottom: 2px solid #2563eb; border-radius: 0; }
+  header nav { display: flex; gap: 10px; margin-left: 10px; padding-left: 12px; border-left: 1px solid #e2e7ef; }
+  header nav a { color: #445; font-size: 12px; text-decoration: none; cursor: pointer; padding: 3px 6px; border-radius: 5px; }
+  header nav a:hover { background: #eaf2ff; color: #2563eb; }
+  #status { margin-left: auto; font-size: 11px; color: #667085; }
+  main { padding: 14px 18px 48px; max-width: 1480px; margin: auto; }
+  .panel { background: #fff; border: 1px solid #e2e7ef; border-radius: 7px; padding: 11px 13px; margin-bottom: 11px; box-shadow: 0 1px 2px #00000008; }
+  .row { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; margin-bottom: 6px; }
+  select, input[type=text], textarea { padding: 4px 8px; border: 1px solid #cdd5e0; border-radius: 5px; font-size: 12px; background: #fff; color: #1b2432; }
+  textarea { width: 100%; min-height: 56px; box-sizing: border-box; font-family: inherit; }
+  button.primary { background: #2563eb; color: #fff; border: none; padding: 5px 12px; border-radius: 5px; cursor: pointer; }
   button.primary:disabled { background: #9ab; cursor: default; }
-  button.ghost { background: #eee; border: none; padding: 6px 10px; border-radius: 4px; cursor: pointer; }
-  .card { background: #fff; border: 1px solid #dde; border-radius: 8px; padding: 14px; margin-bottom: 12px; }
-  .meta { font-size: 13px; color: #555; margin-bottom: 8px; }
-  .preview { background: #fafbff; border: 1px dashed #ccd; border-radius: 4px; padding: 8px; min-height: 24px; margin: 6px 0 10px; }
-  .choice { display: block; margin: 4px 0; }
-  .figs { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
-  .figs img { max-width: 300px; border: 1px solid #ddd; border-radius: 4px; }
-  .graph { width: 360px; height: 260px; border: 1px solid #ddd; margin-top: 8px; }
-  #log { font-size: 13px; color: #555; white-space: pre-line; max-height: 160px; overflow: auto; }
+  button.ghost { background: #f1f5f9; border: 1px solid #e2e7ef; padding: 4px 9px; border-radius: 5px; cursor: pointer; }
+  .card { background: #fff; border: 1px solid #e2e7ef; border-radius: 7px; padding: 9px 11px; margin-bottom: 8px; }
+  .meta { font-size: 11px; color: #667085; margin-bottom: 6px; }
+  .preview { background: #fafbff; border: 1px dashed #ccd; border-radius: 5px; padding: 6px 8px; min-height: 22px; margin: 5px 0 7px; }
+  .choice { display: block; margin: 3px 0; }
+  .figs { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 6px; }
+  .figs img { max-width: 220px; max-height: 150px; border: 1px solid #e2e7ef; border-radius: 4px; }
+  .graph { width: 320px; height: 220px; border: 1px solid #e2e7ef; margin-top: 6px; }
+  #log { font-size: 11px; color: #667085; white-space: pre-line; max-height: 140px; overflow: auto; }
   .hidden { display: none; }
-  .outline { max-height: 420px; overflow: auto; border: 1px solid #dde; border-radius: 6px; padding: 8px 12px; background: #fff; }
-  .outline .ch { font-weight: 600; margin: 10px 0 4px; cursor: pointer; padding: 2px 4px; border-radius: 4px; }
-  .outline .ch:hover { background: #eef5ff; color: #2e7dff; }
-  .outline .sec { font-size: 13px; color: #456; padding: 2px 6px 2px 20px; cursor: pointer; border-radius: 4px; }
-  .outline .sec:hover { background: #f0f6ff; color: #2e7dff; }
-  .outline .sec.sel { color: #2e7dff; font-weight: 600; background: #eaf3ff; }
-  .outline .cnt { font-weight: 400; color: #889; font-size: 12px; margin-left: 6px; }
-  .rendered { background: #fafbff; border: 1px solid #e3e7f0; border-radius: 6px; padding: 10px 12px; margin: 8px 0; line-height: 1.6; white-space: pre-wrap; }
+  .outline { max-height: 380px; overflow: auto; border: 1px solid #e2e7ef; border-radius: 5px; padding: 6px 10px; background: #fff; }
+  .outline .ch { font-weight: 600; margin: 7px 0 3px; cursor: pointer; padding: 2px 4px; border-radius: 4px; }
+  .outline .ch:hover { background: #eaf2ff; color: #2563eb; }
+  .outline .sec { font-size: 12px; color: #456; padding: 2px 6px 2px 18px; cursor: pointer; border-radius: 4px; }
+  .outline .sec:hover { background: #f0f6ff; color: #2563eb; }
+  .outline .sec.sel { color: #2563eb; font-weight: 600; background: #eaf2ff; }
+  .outline .cnt { font-weight: 400; color: #889; font-size: 10px; margin-left: 5px; }
+  .rendered { background: #fafbff; border: 1px solid #e8ecf4; border-radius: 5px; padding: 6px 9px; margin: 5px 0; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
   .rendered.answer { border-color: #d5e8d5; background: #f8fdf8; }
-  .md-table { border-collapse: collapse; margin: 10px 0; font-size: 14px; white-space: normal; }
-  .md-table th, .md-table td { border: 1px solid #ccd; padding: 6px 12px; text-align: center; }
-  .md-table th { background: #eef2fb; font-weight: 600; }
-  .code-tools { display: flex; justify-content: flex-end; gap: 6px; }
-  button.small { padding: 3px 8px; font-size: 12px; }
-  .kp-pick { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: #667; }
-  .kp-pick select { max-width: 190px; }
-  .kp-add { background: #eaf3ff; color: #2e7dff; font-weight: 600; }
+  .rendered img { max-width: 100%; height: auto; }
+  .md-table { border-collapse: collapse; margin: 6px 0; font-size: 12px; white-space: normal; }
+  .md-table th, .md-table td { border: 1px solid #ccd4e0; padding: 3px 7px; text-align: center; }
+  .md-table th { background: #eef3fa; font-weight: 600; }
+  /* 数学公式收敛，行间公式上下留白更小 */
+  .katex { font-size: .95em; color: #1b2432; }
+  .katex-display { margin: .35em 0; }
+  .katex-display > .katex { font-size: .98em; }
+  .code-tools { display: flex; justify-content: flex-end; gap: 5px; }
+  button.small { padding: 2px 7px; font-size: 11px; }
+  .kp-pick { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: #667; }
+  .kp-pick select { max-width: 170px; }
+  .kp-add { background: #eaf2ff; color: #2563eb; font-weight: 600; }
   .modal { position: fixed; inset: 0; background: #0007; display: flex; align-items: center; justify-content: center; z-index: 50; }
   .modal.hidden { display: none; }
-  .modal-box { background: #fff; border-radius: 8px; padding: 18px; width: min(720px, 92vw); max-height: 88vh; overflow: auto; }
-  .modal-box textarea { min-height: 150px; font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
-  .modal-box label { display: block; margin: 10px 0 4px; font-weight: 600; font-size: 13px; }
+  .modal-box { background: #fff; border-radius: 8px; padding: 14px 16px; width: min(760px, 92vw); max-height: 88vh; overflow: auto; }
+  .modal-box textarea { min-height: 140px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+  .modal-box label { display: block; margin: 7px 0 3px; font-weight: 600; font-size: 12px; }
 </style>
 </head>
 <body>
