@@ -85,6 +85,10 @@ function copyExamUrl(id) { copyText(examUrlFor(id)); }
 function viewPaper(id) {
   window.open(location.href.replace(/[^/]*$/, '') + 'paper-view.html?paper=' + encodeURIComponent(id), '_blank');
 }
+// 教师答案页：同一份试卷，MCQ 标出正确选项，FRQ 附参考答案
+function viewAnswers(id) {
+  window.open(location.href.replace(/[^/]*$/, '') + 'paper-view.html?answers=1&paper=' + encodeURIComponent(id), '_blank');
+}
 function showTab(which) {
   $('#viewGrade').classList.toggle('hidden', which !== 'grade');
   $('#viewAnalysis').classList.toggle('hidden', which !== 'analysis');
@@ -113,8 +117,8 @@ async function loadPapers() {
       <div class="row" style="margin-top:5px">
         <button class="small primary" title="复制该试卷的学生考试链接，发给学生即可进入考试" onclick="event.stopPropagation();copyExamUrl('${esc(p.id)}')">URL</button>
         <button class="small" title="打开干净打印页：只有题目和图片、不含答案；FRQ 留空白" onclick="event.stopPropagation();viewPaper('${esc(p.id)}')">查看</button>
+        <button class="small" title="打开答案页：MCQ 标出正确选项，FRQ 附参考答案" onclick="event.stopPropagation();viewAnswers('${esc(p.id)}')">查看答案</button>
         <button class="small" title="保留原卷，带着本题目的选题去组卷页重新生成" onclick="event.stopPropagation();copyPaper('${esc(p.id)}')">复制</button>
-        <button class="small" title="清空全班作答，学生重新打开原链接即可重考" onclick="event.stopPropagation();resetPaper('${esc(p.id)}')">重开全班</button>
         <button class="small danger" title="删除该试卷及全部作答、成绩" onclick="event.stopPropagation();delPaper('${esc(p.id)}')">删除</button>
       </div>
     </div>`).join('') || '<div class="muted small">还没有试卷</div>';
