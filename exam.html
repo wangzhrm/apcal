@@ -66,7 +66,7 @@
 <script>
 const $ = s => document.querySelector(s);
 let paperId = new URLSearchParams(location.search).get('paper') || '';
-let userToken = '', attemptToken = '', attemptId = '', paper = null, questions = [], plan = null;
+let userToken = '', attemptToken = '', attemptId = '', paper = null, questions = [], plan = null, timing = null;
 let answers = {}, flagged = [], segs = [], segIdx = 0, qIdx = 0, remain = 0, tick = null, startedAt = Date.now(), remainBySeg = {};
 
 function toast(msg) { $('#toast').textContent = msg; $('#toast').classList.remove('hidden'); setTimeout(() => $('#toast').classList.add('hidden'), 2500); }
@@ -83,13 +83,17 @@ async function doLogin() {
       return;
     }
     attemptToken = p.token; attemptId = p.attemptId; paper = p.paper; questions = p.questions || [];
-    plan = p.plan; answers = p.answers || {}; flagged = p.flagged || [];
+    plan = p.plan; timing = p.timing || null; answers = p.answers || {}; flagged = p.flagged || [];
     buildSegments();
     $('#loginView').classList.add('hidden'); $('#introView').classList.remove('hidden');
   } catch (e) { $('#loginMsg').textContent = e.message; }
 }
 function buildSegments() {
-  if (plan && plan.length) {
+  if (timing && timing.mode === 'unlimited') {
+    segs = [{ label: 'AP Practice Test', minutes: 0, unlimited: true, qs: questions.slice() }];
+  } else if (timing && timing.mode === 'custom') {
+    segs = [{ label: 'AP Practice Test', minutes: Math.max(1, Number(timing.minutes) || 60), qs: questions.slice() }];
+  } else if (plan && plan.length) {
     segs = plan.map(s => ({
       label: s.label, minutes: s.minutes,
       qs: questions.filter(q => q.examPart === s.part),
@@ -112,6 +116,7 @@ function curQs() { return (segs[segIdx] || {}).qs || []; }
 function curQ() { return curQs()[qIdx]; }
 function startTimer() {
   clearInterval(tick);
+  if ((segs[segIdx] || {}).unlimited) { remain = 0; paintTimer(); return; }
   remain = remainBySeg[segIdx] != null ? remainBySeg[segIdx] : ((segs[segIdx] || {}).minutes * 60 || 1800);
   paintTimer();
   tick = setInterval(() => {
@@ -123,8 +128,9 @@ function startTimer() {
   }, 1000);
 }
 function paintTimer() {
-  $('#timer').textContent = mmss(remain);
-  $('#timer').classList.toggle('low', remain < 300);
+  const unlimited = !!(segs[segIdx] || {}).unlimited;
+  $('#timer').textContent = unlimited ? '不限时' : mmss(remain);
+  $('#timer').classList.toggle('low', !unlimited && remain < 300);
 }
 function toggleDirections() { $('#directions').classList.toggle('hidden'); }
 function toggleHide() {
