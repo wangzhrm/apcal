@@ -39,7 +39,13 @@ main { max-width: 1480px; margin: 0 auto; padding: 14px 18px 48px; }
 .col { display: grid; gap: 7px; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 11px; }
 .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 11px; }
-@media (max-width: 960px) { .grid2, .grid3 { grid-template-columns: 1fr; } }
+/* 阅卷页：左侧试卷/学生列表压窄，试题占约 2/3 以上宽度 */
+.review-grid { display: grid; grid-template-columns: 172px 172px minmax(0, 1fr); gap: 10px; align-items: start; }
+.review-grid > .panel { min-width: 0; }
+.review-grid .qcard { padding: 6px 8px; }
+.review-grid .qcard .row { gap: 4px; }
+.review-grid .qcard b { overflow-wrap: anywhere; }
+@media (max-width: 960px) { .grid2, .grid3, .review-grid { grid-template-columns: 1fr; } }
 button, input, select, textarea { font: inherit; }
 button { border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 5px; padding: 4px 10px; cursor: pointer; transition: background .15s, border-color .15s, color .15s; }
 button:hover:not(:disabled) { border-color: var(--blue); color: var(--blue); }
