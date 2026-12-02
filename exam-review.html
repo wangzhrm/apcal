@@ -30,7 +30,7 @@
   </div>
 
   <section id="viewGrade">
-    <div class="grid3">
+    <div class="review-grid">
       <div class="panel" style="max-height:78vh;overflow:auto">
         <div class="row"><b>试卷</b><button class="small" onclick="loadPapers()">刷新</button></div>
         <div id="paperList" class="col"></div>
@@ -79,7 +79,53 @@ async function loadPapers() {
       <div class="row"><b>${esc(p.title)}</b></div>
       <div class="small muted">${fmtTime(p.created_at)} · ${scopeText(p)} · ${p.question_count} 题 · 满分 ${p.total_points}</div>
       <div class="row small"><span class="badge">已分配 ${p.assigned}</span><span class="badge ${p.submitted ? 'ok' : ''}">已提交 ${p.submitted}</span></div>
+      <div class="row" style="margin-top:5px">
+        <button class="small" title="保留原卷，带着本题目的选题去组卷页重新生成" onclick="event.stopPropagation();copyPaper('${esc(p.id)}')">复制</button>
+        <button class="small danger" title="删除该试卷及全部作答、成绩" onclick="event.stopPropagation();delPaper('${esc(p.id)}')">删除</button>
+      </div>
     </div>`).join('') || '<div class="muted small">还没有试卷</div>';
+}
+// 复制试卷：保留原卷，把选题/筛选/学生/时长带到组卷页
+function copyPaper(id) {
+  const p = papers.find(x => x.id === id);
+  if (!p) { toast('试卷不存在，请刷新'); return; }
+  const s = p.scope || {}, r = s.random || {}, t = s.timing || {};
+  const mode = p.mode === 'full' ? 'full' : (p.mode === 'random' ? 'random' : 'manual');
+  const state = {
+    title: p.title + '（副本）',
+    mode,
+    questionIds: Array.isArray(p.question_ids) ? p.question_ids.slice() : [],
+    studentIds: Array.isArray(p.studentIds) ? p.studentIds.slice() : [],
+    scope: {
+      chapterIds: s.chapterIds || [], sectionIds: s.sectionIds || [],
+      sourceIds: s.sourceIds || [], examParts: s.examParts || [],
+      type: s.type || '', calculator: s.calculator || '',
+    },
+    random: {
+      count: Number(r.count) || p.question_count || 10,
+      avoidDone: !!r.avoidDone, retryWrong: !!r.retryWrong,
+    },
+    timing: t.mode ? { mode: t.mode, minutes: t.minutes } : { mode: 'suggest' },
+  };
+  try { localStorage.setItem('apcal_paper_copy', JSON.stringify(state)); }
+  catch (e) { toast('保存复制信息失败：' + e.message); return; }
+  location.href = 'exam-manage.html';
+}
+async function delPaper(id) {
+  const p = papers.find(x => x.id === id);
+  const name = p ? p.title : id;
+  const extra = p && p.submitted ? `该试卷已有 ${p.submitted} 份提交，` : '';
+  if (!confirm(`确定删除试卷「${name}」？${extra}对应的作答、成绩和反馈链接都会一并删除，且不可恢复。`)) return;
+  try {
+    await call('paperDelete', { paperId: id });
+    toast('已删除试卷');
+    if (currentPaper === id) {
+      currentPaper = null; currentAttempt = null; detail = null;
+      $('#subList').innerHTML = '<div class="muted small">请先选择左侧试卷</div>';
+      $('#detailBox').innerHTML = '<div class="muted">请选择一份已提交的答卷</div>';
+    }
+    await loadPapers();
+  } catch (e) { toast('删除失败：' + e.message); }
 }
 async function pickPaper(id) {
   currentPaper = id; currentAttempt = null; detail = null;
