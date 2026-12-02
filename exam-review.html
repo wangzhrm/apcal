@@ -90,10 +90,11 @@ function copyPaper(id) {
   const p = papers.find(x => x.id === id);
   if (!p) { toast('试卷不存在，请刷新'); return; }
   const s = p.scope || {}, r = s.random || {}, t = s.timing || {};
-  const mode = p.mode === 'full' ? 'full' : (p.mode === 'random' ? 'random' : 'manual');
+  // 无论原卷是随机还是全真，复制后都回到手动模式并勾选原卷实际题目，
+  // 这样能直接原样再生成一份；随机/全真参数仍保留，切换模式即可重新抽题。
   const state = {
     title: p.title + '（副本）',
-    mode,
+    mode: 'manual',
     questionIds: Array.isArray(p.question_ids) ? p.question_ids.slice() : [],
     studentIds: Array.isArray(p.studentIds) ? p.studentIds.slice() : [],
     scope: {
