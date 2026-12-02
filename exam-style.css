@@ -32,20 +32,35 @@ header nav { display: flex; gap: 10px; flex-wrap: wrap; }
 header nav a { font-size: 12px; color: #445; padding: 3px 7px; border-radius: 5px; transition: background .15s, color .15s; }
 header nav a:hover, header nav a.active { background: var(--blue-soft); color: var(--blue); }
 header .status { margin-left: auto; font-size: 11px; color: var(--muted); }
-main { max-width: 1480px; margin: 0 auto; padding: 14px 18px 48px; }
+main { max-width: 1480px; margin: 0 auto; padding: 14px 18px 18px; }
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 7px; padding: 11px 13px; margin-bottom: 11px; box-shadow: 0 1px 2px #00000008; }
 .row { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
 .row + .row { margin-top: 7px; }
 .col { display: grid; gap: 7px; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 11px; }
 .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 11px; }
-/* 阅卷页：左侧试卷/学生列表压窄，试题占约 2/3 以上宽度 */
-.review-grid { display: grid; grid-template-columns: 172px 172px minmax(0, 1fr); gap: 10px; align-items: start; }
-.review-grid > .panel { min-width: 0; }
-.review-grid .qcard { padding: 6px 8px; }
-.review-grid .qcard .row { gap: 4px; }
-.review-grid .qcard b { overflow-wrap: anywhere; }
-@media (max-width: 960px) { .grid2, .grid3, .review-grid { grid-template-columns: 1fr; } }
+@media (max-width: 960px) { .grid2, .grid3 { grid-template-columns: 1fr; } }
+
+/* 左侧悬停抽屉：鼠标移到屏幕左缘弹出，离开后自动收起 */
+.edge-hotzone { position: fixed; left: 0; top: 0; bottom: 0; width: 16px; z-index: 30; }
+.edge-handle {
+  position: fixed; left: 0; top: 42%; z-index: 31;
+  background: var(--surface); border: 1px solid var(--line); border-left: 0;
+  border-radius: 0 6px 6px 0; padding: 10px 5px;
+  writing-mode: vertical-rl; letter-spacing: 2px; font-size: 11px; color: var(--blue);
+  cursor: pointer; box-shadow: 2px 0 6px #0001; user-select: none;
+}
+.edge-handle:hover { background: var(--blue-soft); }
+.edge-drawer {
+  position: fixed; left: 0; top: 0; bottom: 0; z-index: 40;
+  width: min(340px, 88vw); overflow-y: auto; overscroll-behavior: contain;
+  background: var(--surface); border-right: 1px solid var(--line);
+  box-shadow: 3px 0 16px #0002; padding: 10px 12px 24px;
+  transform: translateX(-101%); transition: transform .18s ease;
+}
+.edge-drawer.open { transform: translateX(0); }
+.edge-drawer .panel { box-shadow: none; }
+.edge-drawer table { font-size: 12px; }
 button, input, select, textarea { font: inherit; }
 button { border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 5px; padding: 4px 10px; cursor: pointer; transition: background .15s, border-color .15s, color .15s; }
 button:hover:not(:disabled) { border-color: var(--blue); color: var(--blue); }
@@ -74,7 +89,6 @@ table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { background: #f8fafc; font-weight: 600; color: #475; font-size: 11px; }
 tr:hover td { background: #fafcff; }
-.list { max-height: 440px; overflow: auto; border: 1px solid var(--line); border-radius: 5px; }
 .qcard { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin-bottom: 7px; background: #fff; }
 .qcard.sel { border-color: var(--blue); background: #f8fbff; }
 .qhead { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 5px; }
