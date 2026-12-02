@@ -62,6 +62,25 @@
 const $ = s => document.querySelector(s);
 let papers = [], subs = [], detail = null, currentPaper = null, currentAttempt = null;
 function toast(msg) { $('#toast').textContent = msg; $('#toast').classList.remove('hidden'); setTimeout(() => $('#toast').classList.add('hidden'), 2500); }
+// 学生考试链接与云函数 paperCreate 生成的格式保持一致，按当前站点推导，本地/线上均可用
+function examUrlFor(paperId) {
+  const base = location.href.replace(/[^/]*$/, '');
+  return base + 'exam.html?paper=' + encodeURIComponent(paperId);
+}
+function copyText(t) {
+  const done = () => toast('考试链接已复制');
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(t).then(done).catch(() => fallback());
+  } else fallback();
+  function fallback() {
+    const ta = document.createElement('textarea');
+    ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); done(); } catch (e) { toast('复制失败，请手动复制链接'); }
+    document.body.removeChild(ta);
+  }
+}
+function copyExamUrl(id) { copyText(examUrlFor(id)); }
 function showTab(which) {
   $('#viewGrade').classList.toggle('hidden', which !== 'grade');
   $('#viewAnalysis').classList.toggle('hidden', which !== 'analysis');
@@ -88,6 +107,7 @@ async function loadPapers() {
       <div class="small muted">${fmtTime(p.created_at)} · ${scopeText(p)} · ${p.question_count} 题 · 满分 ${p.total_points}</div>
       <div class="row small"><span class="badge">已分配 ${p.assigned}</span><span class="badge ${p.submitted ? 'ok' : ''}">已提交 ${p.submitted}</span></div>
       <div class="row" style="margin-top:5px">
+        <button class="small primary" title="复制该试卷的学生考试链接，发给学生即可进入考试" onclick="event.stopPropagation();copyExamUrl('${esc(p.id)}')">URL</button>
         <button class="small" title="保留原卷，带着本题目的选题去组卷页重新生成" onclick="event.stopPropagation();copyPaper('${esc(p.id)}')">复制</button>
         <button class="small" title="清空全班作答，学生重新打开原链接即可重考" onclick="event.stopPropagation();resetPaper('${esc(p.id)}')">重开全班</button>
         <button class="small danger" title="删除该试卷及全部作答、成绩" onclick="event.stopPropagation();delPaper('${esc(p.id)}')">删除</button>
