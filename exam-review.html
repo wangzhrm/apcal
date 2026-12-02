@@ -32,15 +32,17 @@
   <!-- 左侧悬停抽屉：试卷 / 已提交学生 -->
   <div id="reviewHot" class="edge-hotzone"></div>
   <div id="reviewHandle" class="edge-handle">试卷 / 学生</div>
-  <aside id="reviewDrawer" class="edge-drawer">
+  <aside id="reviewDrawer" class="edge-drawer wide">
     <div class="row"><b>试卷与学生</b><span class="muted small">鼠标移开自动收起</span><button class="small" style="margin-left:auto" onclick="closeEdgeDrawer()">收起</button></div>
-    <div class="panel">
-      <div class="row"><b>试卷</b><button class="small" onclick="loadPapers()">刷新</button></div>
-      <div id="paperList" class="col"></div>
-    </div>
-    <div class="panel">
-      <div class="row"><b>已提交学生</b></div>
-      <div id="subList" class="col"><div class="muted small">请先选择抽屉中的试卷</div></div>
+    <div class="drawer-cols">
+      <div class="panel">
+        <div class="row"><b>试卷</b><button class="small" style="margin-left:auto" onclick="loadPapers()">刷新</button></div>
+        <div class="drawer-scroll"><div id="paperList" class="col"></div></div>
+      </div>
+      <div class="panel">
+        <div class="row"><b>已提交学生</b></div>
+        <div class="drawer-scroll"><div id="subList" class="col"><div class="muted small">请先选择左侧试卷</div></div></div>
+      </div>
     </div>
   </aside>
 
@@ -77,6 +79,8 @@ function scopeText(p) {
   return '整个课程';
 }
 async function loadPapers() {
+  const scrollBox = $('#paperList') ? $('#paperList').parentElement : null;
+  const keepTop = scrollBox ? scrollBox.scrollTop : 0;
   const r = await call('paperList'); papers = r.papers || [];
   $('#paperList').innerHTML = papers.map(p => `
     <div class="qcard ${currentPaper === p.id ? 'sel' : ''}" data-paper="${esc(p.id)}" onclick="pickPaper('${esc(p.id)}')" style="cursor:pointer">
@@ -88,6 +92,7 @@ async function loadPapers() {
         <button class="small danger" title="删除该试卷及全部作答、成绩" onclick="event.stopPropagation();delPaper('${esc(p.id)}')">删除</button>
       </div>
     </div>`).join('') || '<div class="muted small">还没有试卷</div>';
+  if (scrollBox) scrollBox.scrollTop = keepTop;
 }
 // 复制试卷：保留原卷，把选题/筛选/学生/时长带到组卷页
 function copyPaper(id) {
