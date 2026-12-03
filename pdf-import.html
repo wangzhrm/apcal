@@ -591,7 +591,6 @@ function cardHtml(m, i) {
   const partOpts = ['1A', '1B', '2A', '2B', 'unassigned'].map(p =>
     `<option value="${p}" ${d.examPart === p ? 'selected' : ''}>${p === 'unassigned' ? '未分类' : p}</option>`).join('');
 
-  const answerSrc = d.answer_source === 'ai' ? 'AI 答案' : d.answer_source === 'manual' ? '手动修改' : '无答案';
   // 题干/答案的源码按钮：一键复制、弹窗编辑
   const stemBtns = `<span class="code-tools">
       <button class="ghost small" onclick="copyCode('${m}', ${i}, 'stem')" title="复制题干源码">复制代码</button>
@@ -645,7 +644,7 @@ function cardHtml(m, i) {
   <div class="card">
     <div class="meta gray-bar">
       ${d.page ? `第 ${d.page} 页 · ` : ''}题号 ${esc(d.number)} · ${d.type === 'mc' ? '选择题' : '自由题'} ·
-      计算器：${esc(d.calculator)} · ${answerSrc}${d.sourceName ? ` · 来源：${esc(d.sourceName)}` : ''}
+      计算器：${esc(d.calculator)}${d.sourceName ? ` · 来源：${esc(d.sourceName)}` : ''}
     </div>
 
     <div class="row gray-bar">
