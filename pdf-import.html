@@ -73,7 +73,14 @@
   .kp-tree .kp-sec > summary { margin-left: 16px; }
   .kp-tree .kp-item > summary { margin-left: 34px; color: #2563eb; }
   .kp-tree .cnt { font-weight: 400; color: #889; font-size: 10px; margin-left: 5px; }
-  .kp-tree .kp-content { margin: 4px 0 8px 44px; padding: 7px 9px; background: #fff; border: 1px solid #e2e7ef; border-radius: 5px; }
+  .kp-tree .kp-content { margin: 4px 0 8px 44px; padding: 7px 9px; background: #fff; border: 1px solid #e2e7ef; border-radius: 5px; white-space: normal; }
+  .kp-tree .kp-content h3, .kp-tree .kp-content h4, .kp-tree .kp-content h5 { margin: 6px 0 3px; font-weight: 650; line-height: 1.35; }
+  .kp-tree .kp-content h3 { font-size: 14px; }
+  .kp-tree .kp-content h4 { font-size: 13px; }
+  .kp-tree .kp-content h5 { font-size: 12px; }
+  .kp-tree .kp-content .kp-md-li { margin-left: 14px; }
+  .kp-tree .kp-content .kp-md-gap { height: 4px; }
+  .kp-tree .kp-content code { background: #f1f5f9; padding: 0 3px; border-radius: 3px; }
   .kp-tree .kp-empty { margin-left: 22px; color: #99a; font-size: 11px; }
   .rendered img { max-width: 100%; height: auto; }
   .md-table { border-collapse: collapse; margin: 6px 0; font-size: 12px; white-space: normal; }
@@ -342,6 +349,41 @@ function displayText(text) {
   // 压缩 Markdown 段落留下的空行：pre-wrap 下每个 \n\n 都会撑出一整行空白
   s = s.replace(/\n{2,}/g, '\n');
   return wrapBareLatex(s);
+}
+
+// 知识点内容的 Markdown 渲染：标题 / 粗体 / 斜体 / 列表 / 行内代码 / 表格，公式留给 KaTeX
+function inlineMd(s) {
+  return s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+          .replace(/\*([^*]+)\*/g, '<em>$1</em>')
+          .replace(/`([^`]+)`/g, '<code>$1</code>');
+}
+function renderKpMarkdown(text) {
+  if (!text) return '';
+  let s = displayText(text);
+  const tables = [];
+  s = s.replace(/(<table class="md-table">[\s\S]*?<\/table>)/g, m => {
+    tables.push(m);
+    return `\u0001TABLE${tables.length - 1}\u0001`;
+  });
+  const out = [];
+  s.split('\n').forEach(raw => {
+    const line = raw.trimEnd();
+    if (!line.trim()) { out.push('<div class="kp-md-gap"></div>'); return; }
+    const ph = line.match(/^\u0001TABLE(\d+)\u0001$/);
+    if (ph) { out.push(tables[Number(ph[1])]); return; }
+    const h = line.match(/^\s*(#{1,4})\s+(.*)$/);
+    if (h) {
+      const lv = Math.min(h[1].length + 2, 6);
+      out.push(`<h${lv} class="kp-md-h">${inlineMd(h[2])}</h${lv}>`);
+      return;
+    }
+    if (/^\s*[-*+]\s+/.test(line)) {
+      out.push(`<div class="kp-md-li">${inlineMd(line.replace(/^\s*[-*+]\s+/, ''))}</div>`);
+      return;
+    }
+    out.push(`<div>${inlineMd(line)}</div>`);
+  });
+  return out.join('');
 }
 
 async function pool(items, limit, fn) {
@@ -1050,7 +1092,7 @@ function renderKpTree() {
       const pts = KP_CACHE[s.id] || [];
       if (!pts.length) return '';
       const items = pts.map(p => {
-        const body = displayText(p.content) || '<span style="color:#99a">（暂无内容）</span>';
+        const body = renderKpMarkdown(p.content) || '<span style="color:#99a">（暂无内容）</span>';
         return `<details class="kp-item"><summary>${esc(p.name)}</summary>
           <div class="kp-content rendered">${body}</div></details>`;
       }).join('');
