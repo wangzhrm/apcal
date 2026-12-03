@@ -44,6 +44,21 @@
   .outline .cnt { font-weight: 400; color: #889; font-size: 10px; margin-left: 5px; }
   .rendered { background: #fafbff; border: 1px solid #e8ecf4; border-radius: 5px; padding: 6px 9px; margin: 5px 0; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
   .rendered.answer { border-color: #d5e8d5; background: #f8fdf8; line-height: 1.35; padding: 5px 8px; }
+  /* 题库专注模式：题目/选项/答案保持白底，其余区域统一灰底；答案默认隐藏 */
+  body.hide-answers #libList .card { background: #e9edf3; border-color: #dbe1ea; padding: 8px; }
+  #libList .card .gray-bar { background: #dfe5ee; border: 1px solid #d3dae5; border-radius: 4px; padding: 3px 7px; margin: 4px 0; }
+  #libList .card .choice-area { background: #fff; border: 1px solid #e6eaf1; border-radius: 5px; padding: 5px 8px; }
+  #libList .card .rendered { background: #fff; border-color: #e2e7ef; }
+  #libList .card .rendered.answer { background: #f8fdf8; border-color: #d5e8d5; }
+  body.hide-answers #libList .answer-zone { display: none !important; }
+  body.hide-answers #libList .mc-options input[type=radio] { display: none; }
+  #answerToggle { position: fixed; right: 14px; bottom: 14px; width: 20px; height: 20px; border-radius: 50%;
+    background: #9aa3af; border: 2px solid #fff; box-shadow: 0 1px 4px #0003; cursor: pointer; z-index: 40; padding: 0; }
+  #answerToggle.on { background: #6b7280; }
+  #answerToggle::after { content: attr(data-tip); position: absolute; right: 27px; top: 50%; transform: translateY(-50%);
+    white-space: nowrap; background: #1b2432; color: #fff; font-size: 11px; padding: 3px 7px; border-radius: 4px;
+    opacity: 0; pointer-events: none; transition: opacity .15s; }
+  #answerToggle:hover::after { opacity: 1; }
   .rendered img { max-width: 100%; height: auto; }
   .md-table { border-collapse: collapse; margin: 6px 0; font-size: 12px; white-space: normal; }
   .md-table th, .md-table td { border: 1px solid #ccd4e0; padding: 3px 7px; text-align: center; }
@@ -64,7 +79,7 @@
   .modal-box label { display: block; margin: 7px 0 3px; font-weight: 600; font-size: 12px; }
 </style>
 </head>
-<body>
+<body class="hide-answers">
 
 <header>
   <b>AP Calculus 题库</b>
@@ -466,6 +481,13 @@ function showTab(t) {
   $('#lib').classList.toggle('hidden', t !== 'lib');
   $('#tabImport').classList.toggle('on', t === 'import');
   $('#tabLib').classList.toggle('on', t === 'lib');
+  $('#answerToggle').classList.toggle('hidden', t !== 'lib');
+}
+function toggleAnswers() {
+  const hidden = document.body.classList.toggle('hide-answers');
+  const btn = $('#answerToggle');
+  btn.dataset.tip = hidden ? '显示答案' : '隐藏答案';
+  btn.classList.toggle('on', !hidden);
 }
 
 // ---------- 导入 ----------
@@ -581,15 +603,15 @@ function cardHtml(m, i) {
     </span>`;
 
   const choicesHtml = d.type === 'mc'
-    ? `<div class="row"><b>选项</b></div>
-       <div>${d.choices.map(c => `
+    ? `<div class="row gray-bar"><b>选项</b></div>
+       <div class="choice-area mc-options">${d.choices.map(c => `
         <label class="choice">
           <input type="radio" name="ans-${id}" ${d.answer_mc === c.label ? 'checked' : ''}
                  onchange="edit('${m}', ${i}, 'answer_mc', '${c.label}')">
           ${esc(c.label)}. <span>${displayText(c.text)}</span>
         </label>`).join('')}</div>`
-    : `<div class="row"><b>答案</b>${ansBtns}</div>
-       <div class="rendered answer">${displayText(d.answer_text) || '<span style="color:#99a">（无答案）</span>'}</div>`;
+    : `<div class="row gray-bar answer-zone"><b>答案</b>${ansBtns}</div>
+       <div class="rendered answer answer-zone">${displayText(d.answer_text) || '<span style="color:#99a">（无答案）</span>'}</div>`;
 
   // 图片放在题干里：若题干含 [[FIGn]] 占位符则就地替换，否则统一附在题干下方
   const figHtml = (f, j) => `
@@ -621,12 +643,12 @@ function cardHtml(m, i) {
 
   return `
   <div class="card">
-    <div class="meta">
+    <div class="meta gray-bar">
       ${d.page ? `第 ${d.page} 页 · ` : ''}题号 ${esc(d.number)} · ${d.type === 'mc' ? '选择题' : '自由题'} ·
       计算器：${esc(d.calculator)} · ${answerSrc}${d.sourceName ? ` · 来源：${esc(d.sourceName)}` : ''}
     </div>
 
-    <div class="row">
+    <div class="row gray-bar">
       <select onchange="edit('${m}', ${i}, 'examPart', this.value)">${partOpts}</select>
       <select onchange="edit('${m}', ${i}, 'chapterId', this.value || null)">
         <option value="">未分配章</option>${chapterOpts(d.chapterId)}
@@ -642,7 +664,7 @@ function cardHtml(m, i) {
       ${actionBtn}
     </div>
 
-    <div class="row"><b>题干</b>${stemBtns}</div>
+    <div class="row gray-bar"><b>题干</b>${stemBtns}</div>
     <div class="rendered">${stemHtml}</div>
 
     ${choicesHtml}
@@ -972,5 +994,6 @@ async function saveRow(i) {
 
 adminReady.then(init).catch(e => setStatus('初始化失败：' + e.message));
 </script>
+<button id="answerToggle" class="hidden" type="button" data-tip="显示答案" title="显示 / 隐藏答案" onclick="toggleAnswers()"></button>
 </body>
 </html>
