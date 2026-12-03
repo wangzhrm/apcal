@@ -59,6 +59,21 @@
     white-space: nowrap; background: #1b2432; color: #fff; font-size: 11px; padding: 3px 7px; border-radius: 4px;
     opacity: 0; pointer-events: none; transition: opacity .15s; }
   #answerToggle:hover::after { opacity: 1; }
+  /* 分类只读展示 / 修改模式 */
+  .class-view { gap: 6px 14px !important; }
+  .class-view .tag { display: inline-flex; align-items: baseline; gap: 3px; white-space: nowrap; }
+  .class-view .tag b { color: #7b8798; font-weight: 500; }
+  header #classifyToggle { color: #2563eb; font-weight: 600; }
+  /* 知识点树 */
+  .kp-tree details { margin: 3px 0; }
+  .kp-tree summary { cursor: pointer; padding: 3px 6px; border-radius: 4px; }
+  .kp-tree summary:hover { background: #eaf2ff; color: #2563eb; }
+  .kp-tree .kp-ch > summary { font-weight: 600; }
+  .kp-tree .kp-sec > summary { margin-left: 16px; }
+  .kp-tree .kp-item > summary { margin-left: 34px; color: #2563eb; }
+  .kp-tree .cnt { font-weight: 400; color: #889; font-size: 10px; margin-left: 5px; }
+  .kp-tree .kp-content { margin: 4px 0 8px 44px; padding: 7px 9px; background: #fff; border: 1px solid #e2e7ef; border-radius: 5px; }
+  .kp-tree .kp-empty { margin-left: 22px; color: #99a; font-size: 11px; }
   .rendered img { max-width: 100%; height: auto; }
   .md-table { border-collapse: collapse; margin: 6px 0; font-size: 12px; white-space: normal; }
   .md-table th, .md-table td { border: 1px solid #ccd4e0; padding: 3px 7px; text-align: center; }
@@ -88,9 +103,11 @@
   <nav>
     <a href="exam-manage.html">学生与组卷</a>
     <a href="exam-review.html">阅卷与分析</a>
+    <a href="javascript:void(0)" onclick="openKpTree()">知识点</a>
     <a href="javascript:void(0)" onclick="adminGate.logout()">退出登录</a>
   </nav>
   <span id="status"></span>
+  <button id="classifyToggle" onclick="toggleClassify()" title="切换分类的只读展示与编辑模式">修改分类</button>
 </header>
 
 <main>
@@ -191,10 +208,20 @@
     <label>知识点名称（将加入当前节：<span id="kpModalSection">—</span>）</label>
     <input type="text" id="kpModalName" placeholder="例如：极限的ε-δ定义" style="width:100%;box-sizing:border-box"
            onkeydown="if(event.key==='Enter') saveKpModal()">
+    <label>知识点内容（Markdown，选填）</label>
+    <textarea id="kpModalContent" placeholder="可写公式、表格等 Markdown 内容，例如：\n$f'(x)=\lim_{h\to 0}\frac{f(x+h)-f(x)}{h}$"></textarea>
     <div class="row" style="margin-top:12px">
       <button class="primary" onclick="saveKpModal()">确定</button>
       <span id="kpModalMsg" style="font-size:13px;color:#c33"></span>
     </div>
+  </div>
+</div>
+
+<!-- 知识点树状目录 -->
+<div id="kpTreeModal" class="modal hidden" onclick="if(event.target===this) closeKpTree()">
+  <div class="modal-box" style="width:min(860px,94vw)">
+    <div class="row"><b>知识点目录</b><button class="ghost" style="margin-left:auto" onclick="closeKpTree()">关闭</button></div>
+    <div id="kpTreeBox" class="kp-tree"><div class="muted">加载中…</div></div>
   </div>
 </div>
 
@@ -231,10 +258,12 @@ function localOutline() {
   }));
 }
 const STORE = { draft: [], lib: [] };
-// 知识点缓存：sectionId -> [{id, name}]，由 loadKnowledgePoints 填充
+// 知识点缓存：sectionId -> [{id, name, content}]，由 loadKnowledgePoints 填充
 let KP_CACHE = {};
 // 资料来源缓存：[{id, name}]，由 loadSources 填充
 let SOURCES = [];
+// 分类展示模式：false=只读文本，true=下拉菜单可编辑
+let EDIT_CLASSIFY = false;
 
 // ---------- 基础 ----------
 function setStatus(t) { $('#status').textContent = t; }
@@ -490,6 +519,16 @@ function toggleAnswers() {
   btn.classList.toggle('on', !hidden);
 }
 
+// 右上角「修改分类」：在只读文本与可编辑下拉之间切换
+function toggleClassify() {
+  EDIT_CLASSIFY = !EDIT_CLASSIFY;
+  const btn = $('#classifyToggle');
+  btn.textContent = EDIT_CLASSIFY ? '完成修改' : '修改分类';
+  btn.classList.toggle('on', EDIT_CLASSIFY);
+  renderList('draft');
+  renderList('lib');
+}
+
 // ---------- 导入 ----------
 function importMeta() {
   const sourceId = toId($('#importSource').value);
@@ -585,6 +624,31 @@ function renderList(m) {
   list.forEach((d, i) => mountGraphs(`${m}-${i}`, d));
 }
 
+// 只读模式：把分类值直接显示为文本，未分类显示「未分类」
+function classViewHtml(d, m) {
+  const ch = outline.find(c => String(c.id) === String(d.chapterId));
+  let sec = null;
+  if (d.sectionId) {
+    for (const c of outline) {
+      sec = (c.sections || []).find(s => String(s.id) === String(d.sectionId));
+      if (sec) break;
+    }
+  }
+  const sourceName = d.sourceName || (SOURCES.find(s => s.id === d.sourceId) || {}).name || '';
+  const kpName = (d.knowledgePoint && d.knowledgePoint.name) || '';
+  const tags = [
+    ['部分', d.examPart && d.examPart !== 'unassigned' ? d.examPart : '未分类'],
+    ['章', ch ? `第${ch.no}章 ${ch.title_zh}` : '未分类'],
+    ['节', sec ? `${sec.no} ${sec.title_zh}` : '未分类'],
+    ['来源', sourceName || '未分类'],
+  ];
+  if (m === 'lib') tags.push(['知识点', kpName || '未分类']);
+  tags.push(['状态', d.status === 'reviewed' ? '已审阅' : '草稿']);
+  return `<div class="row gray-bar class-view">` +
+    tags.map(([k, v]) => `<span class="tag"><b>${esc(k)}：</b>${esc(v || '未分类')}</span>`).join('') +
+    `</div>`;
+}
+
 function cardHtml(m, i) {
   const d = STORE[m][i];
   const id = `${m}-${i}`;
@@ -647,6 +711,7 @@ function cardHtml(m, i) {
       计算器：${esc(d.calculator)}${d.sourceName ? ` · 来源：${esc(d.sourceName)}` : ''}
     </div>
 
+    ${EDIT_CLASSIFY ? `
     <div class="row gray-bar">
       <select onchange="edit('${m}', ${i}, 'examPart', this.value)">${partOpts}</select>
       <select onchange="edit('${m}', ${i}, 'chapterId', this.value || null)">
@@ -660,8 +725,9 @@ function cardHtml(m, i) {
       ${m === 'lib' ? `<span class="kp-pick">知识点
         <select onchange="onKpChange(${i}, this.value)">${kpOptionsHtml(d)}</select>
       </span>` : ''}
-      ${actionBtn}
-    </div>
+      ${m === 'lib' ? actionBtn : ''}
+    </div>` : classViewHtml(d, m)}
+    ${!EDIT_CLASSIFY && m === 'draft' ? actionBtn : ''}
 
     <div class="row gray-bar"><b>题干</b>${stemBtns}</div>
     <div class="rendered">${stemHtml}</div>
@@ -796,7 +862,9 @@ async function loadKnowledgePoints() {
     const { points } = await call('knowledgePoints', { action: 'list' });
     KP_CACHE = {};
     (points || []).forEach(p => {
-      (KP_CACHE[p.sectionId] = KP_CACHE[p.sectionId] || []).push({ id: p.id, name: p.name });
+      (KP_CACHE[p.sectionId] = KP_CACHE[p.sectionId] || []).push({
+        id: p.id, name: p.name, content: p.content || '',
+      });
     });
   } catch (e) {
     console.warn('知识点加载失败', e);
@@ -939,6 +1007,7 @@ function openKpModal(i) {
   const sec = ch && (ch.sections || []).find(s => s.id === sid);
   $('#kpModalSection').textContent = sec ? sec.no + ' ' + sec.title_zh : sid;
   $('#kpModalName').value = '';
+  $('#kpModalContent').value = '';
   $('#kpModalMsg').textContent = '';
   $('#kpModal').classList.remove('hidden');
   $('#kpModalName').focus();
@@ -949,11 +1018,14 @@ async function saveKpModal() {
   if (!kpCtx) return;
   const name = $('#kpModalName').value.trim();
   if (!name) { $('#kpModalMsg').textContent = '请输入知识点名称'; return; }
+  const content = $('#kpModalContent').value;
   $('#kpModalMsg').textContent = '';
   try {
-    const { point, existed } = await call('knowledgePoints', { action: 'add', sectionId: kpCtx.sectionId, name });
-    // 刷新缓存
-    (KP_CACHE[kpCtx.sectionId] = KP_CACHE[kpCtx.sectionId] || []).push({ id: point.id, name: point.name });
+    const { point, existed } = await call('knowledgePoints', {
+      action: 'add', sectionId: kpCtx.sectionId, name, content,
+    });
+    // 重新拉取全部知识点：新知识点会自动出现在同一节其它题目的下拉菜单中
+    await loadKnowledgePoints();
     const idx = kpCtx.i, sid = kpCtx.sectionId;
     closeKpModal();
     // 把新知识点分配给当前题
@@ -961,9 +1033,47 @@ async function saveKpModal() {
     STORE.lib[idx].knowledgePoint = { id: point.id, name: point.name };
     if (!STORE.lib[idx].sectionId) STORE.lib[idx].sectionId = sid;
     renderList('lib');
+    if (existed) alert('同名知识点已存在，已直接分配给本题；原有内容未覆盖。');
   } catch (e) {
     $('#kpModalMsg').textContent = '保存失败：' + e.message;
   }
+}
+
+// ---------- 知识点树状目录 ----------
+async function openKpTree() {
+  $('#kpTreeModal').classList.remove('hidden');
+  $('#kpTreeBox').innerHTML = '<div class="muted">加载中…</div>';
+  try {
+    await loadKnowledgePoints();
+    renderKpTree();
+  } catch (e) {
+    $('#kpTreeBox').innerHTML = '<div style="color:#c33">加载失败：' + esc(e.message) + '</div>';
+  }
+}
+function closeKpTree() { $('#kpTreeModal').classList.add('hidden'); }
+
+function renderKpTree() {
+  const box = $('#kpTreeBox');
+  const total = Object.values(KP_CACHE).reduce((n, arr) => n + arr.length, 0);
+  if (!total) { box.innerHTML = '<div class="muted">还没有添加任何知识点。</div>'; return; }
+  let html = '';
+  outline.forEach(c => {
+    const sections = (c.sections || []).map(s => {
+      const pts = KP_CACHE[s.id] || [];
+      if (!pts.length) return '';
+      const items = pts.map(p => {
+        const body = displayText(p.content) || '<span style="color:#99a">（暂无内容）</span>';
+        return `<details class="kp-item"><summary>${esc(p.name)}</summary>
+          <div class="kp-content rendered">${body}</div></details>`;
+      }).join('');
+      return `<details class="kp-sec"><summary>${esc(s.no)} ${esc(s.title_zh)} <span class="cnt">${pts.length} 个知识点</span></summary>${items}</details>`;
+    }).join('');
+    const count = (c.sections || []).reduce((n, s) => n + (KP_CACHE[s.id] || []).length, 0);
+    if (!count) return '';
+    html += `<details class="kp-ch" open><summary>第${c.no}章 ${esc(c.title_zh)} <span class="cnt">${count} 个知识点</span></summary>${sections}</details>`;
+  });
+  box.innerHTML = html || '<div class="muted">还没有添加任何知识点。</div>';
+  renderMath(box);
 }
 
 async function saveRow(i) {
