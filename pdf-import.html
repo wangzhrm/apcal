@@ -161,11 +161,6 @@
           <option value="2B">2B 无计算器自由题</option>
           <option value="unassigned">未分类</option>
         </select>
-        <select id="libStatus">
-          <option value="">全部状态</option>
-          <option value="draft">草稿</option>
-          <option value="reviewed">已审阅</option>
-        </select>
         <button class="primary" onclick="loadLibrary()">查询</button>
       </div>
     </div>
@@ -644,7 +639,6 @@ function classViewHtml(d, m) {
     ['来源', sourceName || '未分类'],
   ];
   if (m === 'lib') tags.push(['知识点', kpName || '未分类']);
-  tags.push(['状态', d.status === 'reviewed' ? '已审阅' : '草稿']);
   return `<div class="row gray-bar class-view">` +
     tags.map(([k, v]) => `<span class="tag"><b>${esc(k)}：</b>${esc(v || '未分类')}</span>`).join('') +
     `</div>`;
@@ -700,11 +694,6 @@ function cardHtml(m, i) {
     ? `<button class="ghost" onclick="removeDraft(${i})">删除</button>`
     : `<button class="primary" onclick="saveRow(${i})">保存修改</button>`;
 
-  const reviewChk = m === 'lib'
-    ? `<label><input type="checkbox" ${d.status === 'reviewed' ? 'checked' : ''}
-         onchange="edit('lib', ${i}, 'status', this.checked ? 'reviewed' : 'draft')"> 已审阅</label>`
-    : '';
-
   return `
   <div class="card">
     <div class="meta gray-bar">
@@ -722,7 +711,6 @@ function cardHtml(m, i) {
         <option value="">未分配节</option>${sectionOpts(d.chapterId, d.sectionId)}
       </select>
       <select onchange="onSourceChange('${m}', ${i}, this.value)">${sourceOptionsHtml(d.sourceId)}</select>
-      ${reviewChk}
       ${m === 'lib' ? `<span class="kp-pick">知识点
         <select onchange="onKpChange(${i}, this.value)">${kpOptionsHtml(d)}</select>
       </span>` : ''}
@@ -845,7 +833,6 @@ async function loadLibrary() {
     sectionId: $('#libSection').value || undefined,
     sourceId: $('#libSource').value || undefined,
     examPart: $('#libPart').value || undefined,
-    status: $('#libStatus').value || undefined,
   };
   try {
     const { questions } = await call('listQuestions', params);
@@ -1092,7 +1079,6 @@ async function saveRow(i) {
         stem: d.stem,
         number: d.number,
         type: d.type,
-        status: d.status,
         knowledgePointId: d.knowledgePoint ? d.knowledgePoint.id : null,
       },
     });
