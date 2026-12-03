@@ -81,6 +81,10 @@
   .kp-tree .kp-content .kp-md-li { margin-left: 14px; }
   .kp-tree .kp-content .kp-md-gap { height: 4px; }
   .kp-tree .kp-content code { background: #f1f5f9; padding: 0 3px; border-radius: 3px; }
+  .kp-edit-btn { padding: 0 5px; font-size: 11px; margin-left: 6px; line-height: 1.2; }
+  .kp-modal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .kp-preview { min-height: 260px; max-height: 52vh; overflow: auto; white-space: normal; }
+  @media (max-width: 720px) { .kp-modal-grid { grid-template-columns: 1fr; } }
   .kp-tree .kp-empty { margin-left: 22px; color: #99a; font-size: 11px; }
   .rendered img { max-width: 100%; height: auto; }
   .md-table { border-collapse: collapse; margin: 6px 0; font-size: 12px; white-space: normal; }
@@ -204,17 +208,28 @@
   </div>
 </div>
 
-<!-- 新增知识点弹窗 -->
+<!-- 新增 / 编辑知识点弹窗 -->
 <div id="kpModal" class="modal hidden" onclick="if(event.target===this) closeKpModal()">
-  <div class="modal-box" style="width:min(440px,92vw)">
-    <div class="row"><b>添加新知识点</b><button class="ghost" style="margin-left:auto" onclick="closeKpModal()">关闭</button></div>
-    <label>知识点名称（将加入当前节：<span id="kpModalSection">—</span>）</label>
-    <input type="text" id="kpModalName" placeholder="例如：极限的ε-δ定义" style="width:100%;box-sizing:border-box"
-           onkeydown="if(event.key==='Enter') saveKpModal()">
-    <label>知识点内容（Markdown，选填）</label>
-    <textarea id="kpModalContent" placeholder="可写公式、表格等 Markdown 内容，例如：\n$f'(x)=\lim_{h\to 0}\frac{f(x+h)-f(x)}{h}$"></textarea>
+  <div class="modal-box" style="width:min(900px,94vw)">
+    <div class="row"><b id="kpModalTitle">添加新知识点</b><button class="ghost" style="margin-left:auto" onclick="closeKpModal()">关闭</button></div>
+    <input type="hidden" id="kpModalId">
+    <div class="kp-modal-grid">
+      <div>
+        <label>知识点名称（所属节：<span id="kpModalSection">—</span>）</label>
+        <input type="text" id="kpModalName" placeholder="例如：极限的ε-δ定义" style="width:100%;box-sizing:border-box"
+               oninput="updateKpPreview()" onkeydown="if(event.key==='Enter') saveKpModal()">
+        <label>知识点内容（Markdown，选填）</label>
+        <textarea id="kpModalContent" style="min-height:260px"
+                  placeholder="可写标题(#)、粗体(**)、列表(-)、公式($...$)等 Markdown 内容"
+                  oninput="updateKpPreview()"></textarea>
+      </div>
+      <div>
+        <label>预览</label>
+        <div id="kpModalPreview" class="rendered kp-preview"><span style="color:#99a">预览区</span></div>
+      </div>
+    </div>
     <div class="row" style="margin-top:12px">
-      <button class="primary" onclick="saveKpModal()">确定</button>
+      <button class="primary" onclick="saveKpModal()">保存</button>
       <span id="kpModalMsg" style="font-size:13px;color:#c33"></span>
     </div>
   </div>
@@ -755,6 +770,7 @@ function cardHtml(m, i) {
       <select onchange="onSourceChange('${m}', ${i}, this.value)">${sourceOptionsHtml(d.sourceId)}</select>
       ${m === 'lib' ? `<span class="kp-pick">知识点
         <select onchange="onKpChange(${i}, this.value)">${kpOptionsHtml(d)}</select>
+        ${d.knowledgePoint && d.knowledgePoint.id ? `<button class="ghost small kp-edit-btn" title="编辑该知识点" onclick="event.stopPropagation();openKpEditById('${esc(d.knowledgePoint.id)}')">✎</button>` : ''}
       </span>` : ''}
       ${m === 'lib' ? actionBtn : ''}
     </div>` : classViewHtml(d, m)}
@@ -1028,18 +1044,54 @@ async function onKpChange(i, value) {
 }
 
 let kpCtx = null;
+function kpSectionLabel(sid) {
+  const ch = outline.find(c => (c.sections || []).some(s => s.id === sid));
+  const sec = ch && (ch.sections || []).find(s => s.id === sid);
+  return sec ? sec.no + ' ' + sec.title_zh : sid;
+}
+
+// 实时预览知识点 Markdown（公式交给 KaTeX）
+function updateKpPreview() {
+  const el = $('#kpModalPreview');
+  const html = renderKpMarkdown($('#kpModalContent').value);
+  el.innerHTML = html || '<span style="color:#99a">预览区</span>';
+  renderMath(el);
+}
+
+// 新增模式：从题目下拉的「＋ 添加新知识点」进入
 function openKpModal(i) {
   const d = STORE.lib[i];
   const sid = kpSectionOf(d);
   if (!sid) { alert('请先为该题分配节，或在上方筛选中选中章和节'); return; }
   kpCtx = { i, sectionId: sid };
-  const ch = outline.find(c => (c.sections || []).some(s => s.id === sid));
-  const sec = ch && (ch.sections || []).find(s => s.id === sid);
-  $('#kpModalSection').textContent = sec ? sec.no + ' ' + sec.title_zh : sid;
+  $('#kpModalId').value = '';
+  $('#kpModalTitle').textContent = '添加新知识点';
+  $('#kpModalSection').textContent = kpSectionLabel(sid);
   $('#kpModalName').value = '';
   $('#kpModalContent').value = '';
   $('#kpModalMsg').textContent = '';
   $('#kpModal').classList.remove('hidden');
+  updateKpPreview();
+  $('#kpModalName').focus();
+}
+
+// 编辑模式：从卡片上的笔图标或知识点树的笔图标进入
+function openKpEditById(id) {
+  let found = null;
+  Object.entries(KP_CACHE).forEach(([sid, arr]) => {
+    const p = (arr || []).find(x => x.id === id);
+    if (p) found = { ...p, sectionId: sid };
+  });
+  if (!found) { alert('未找到该知识点，请刷新页面后重试'); return; }
+  kpCtx = { id, sectionId: found.sectionId, i: null };
+  $('#kpModalId').value = id;
+  $('#kpModalTitle').textContent = '编辑知识点';
+  $('#kpModalSection').textContent = kpSectionLabel(found.sectionId);
+  $('#kpModalName').value = found.name || '';
+  $('#kpModalContent').value = found.content || '';
+  $('#kpModalMsg').textContent = '';
+  $('#kpModal').classList.remove('hidden');
+  updateKpPreview();
   $('#kpModalName').focus();
 }
 function closeKpModal() { $('#kpModal').classList.add('hidden'); kpCtx = null; }
@@ -1049,8 +1101,17 @@ async function saveKpModal() {
   const name = $('#kpModalName').value.trim();
   if (!name) { $('#kpModalMsg').textContent = '请输入知识点名称'; return; }
   const content = $('#kpModalContent').value;
+  const id = $('#kpModalId').value;
   $('#kpModalMsg').textContent = '';
   try {
+    if (id) {
+      await call('knowledgePoints', { action: 'update', id, name, content });
+      await loadKnowledgePoints();
+      closeKpModal();
+      if (!$('#kpTreeModal').classList.contains('hidden')) renderKpTree();
+      renderList('lib');
+      return;
+    }
     const { point, existed } = await call('knowledgePoints', {
       action: 'add', sectionId: kpCtx.sectionId, name, content,
     });
@@ -1093,7 +1154,7 @@ function renderKpTree() {
       if (!pts.length) return '';
       const items = pts.map(p => {
         const body = renderKpMarkdown(p.content) || '<span style="color:#99a">（暂无内容）</span>';
-        return `<details class="kp-item"><summary>${esc(p.name)}</summary>
+        return `<details class="kp-item"><summary>${esc(p.name)}<button class="ghost small kp-edit-btn" title="编辑该知识点" onclick="event.preventDefault();event.stopPropagation();openKpEditById('${esc(p.id)}')">✎</button></summary>
           <div class="kp-content rendered">${body}</div></details>`;
       }).join('');
       return `<details class="kp-sec"><summary>${esc(s.no)} ${esc(s.title_zh)} <span class="cnt">${pts.length} 个知识点</span></summary>${items}</details>`;
