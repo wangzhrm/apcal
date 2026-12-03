@@ -1070,7 +1070,7 @@ function renderKpTree() {
     }).join('');
     const count = (c.sections || []).reduce((n, s) => n + (KP_CACHE[s.id] || []).length, 0);
     if (!count) return '';
-    html += `<details class="kp-ch" open><summary>第${c.no}章 ${esc(c.title_zh)} <span class="cnt">${count} 个知识点</span></summary>${sections}</details>`;
+    html += `<details class="kp-ch"><summary>第${c.no}章 ${esc(c.title_zh)} <span class="cnt">${count} 个知识点</span></summary>${sections}</details>`;
   });
   box.innerHTML = html || '<div class="muted">还没有添加任何知识点。</div>';
   renderMath(box);
