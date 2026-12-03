@@ -1126,7 +1126,11 @@ async function saveKpModal() {
     renderList('lib');
     if (existed) alert('同名知识点已存在，已直接分配给本题；原有内容未覆盖。');
   } catch (e) {
-    $('#kpModalMsg').textContent = '保存失败：' + e.message;
+    const msg = String(e.message || e);
+    const network = /fetch|network|Failed to|timeout|ERR_/i.test(msg);
+    $('#kpModalMsg').textContent = network
+      ? '网络请求未送达云端（内容还留在输入框里），请检查网络后重试保存'
+      : '保存失败：' + msg;
   }
 }
 
