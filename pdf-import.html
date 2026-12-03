@@ -48,6 +48,7 @@
   body.hide-answers #libList .card { background: #e9edf3; border-color: #dbe1ea; padding: 8px; }
   #libList .card .gray-bar { background: #dfe5ee; border: 1px solid #d3dae5; border-radius: 4px; padding: 3px 7px; margin: 4px 0; }
   #libList .card .choice-area { background: #fff; border: 1px solid #e6eaf1; border-radius: 5px; padding: 5px 8px; }
+  #libList .card .choice-label { background: #fff; border: 1px solid #e2e7ef; border-radius: 5px; padding: 6px 9px; margin: 5px 0; }
   #libList .card .rendered { background: #fff; border-color: #e2e7ef; }
   #libList .card .rendered.answer { background: #f8fdf8; border-color: #d5e8d5; }
   body.hide-answers #libList .answer-zone { display: none !important; }
@@ -666,7 +667,7 @@ function cardHtml(m, i) {
     </span>`;
 
   const choicesHtml = d.type === 'mc'
-    ? `<div class="row gray-bar"><b>选项</b></div>
+    ? `<div class="row choice-label"><b>选项</b></div>
        <div class="choice-area mc-options">${d.choices.map(c => `
         <label class="choice">
           <input type="radio" name="ans-${id}" ${d.answer_mc === c.label ? 'checked' : ''}
