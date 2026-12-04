@@ -55,7 +55,7 @@
 
   <section id="viewAnalysis" class="hidden">
     <div class="panel">
-      <div class="row"><b>答题正确率分析</b><span class="muted small">深绿=正确率高，深红=正确率低</span><button class="small" style="margin-left:auto" onclick="loadAnalytics()">刷新</button></div>
+      <div class="row"><b>答题正确率分析</b><span class="muted small">深绿=正确率高，深红=正确率低</span><span id="anUpdated" class="muted small" style="margin-left:8px"></span><button class="small" style="margin-left:auto" onclick="loadAnalytics()">刷新</button></div>
       <div class="an-toolbar">
         <div class="an-time-row">
           <span class="muted small">时间范围</span>
@@ -415,7 +415,7 @@ function renderAnalytics() {
   const names = new Map((AN.students || []).map(s => [s.id, s.name]));
   const sids = Array.from(new Set(rows.map(r => r.studentId)));
   const cols = anBuildCols(chapters, sections, kps);
-  $('#anCrumb').innerHTML = '<span class="muted small">点章名或章的正确率格 ▶ 展开该章各节列；点节名 ▶ 该节再展开知识点列。节/知识点列名纵向显示，鼠标停在格子上可看完整题数/分数。没有作答的格显示白色。</span>';
+  $('#anCrumb').innerHTML = '<span class="muted small">统计按题库当前分类实时计算（改完章/节后切回本页会自动刷新，也可点右上「刷新」）。点章名或章的正确率格 ▶ 展开该章各节列；点节名 ▶ 再展开知识点列。节/知识点列名纵向显示，悬停可看完整题数/分数。没有作答的格显示白色。</span>';
 
   let html = '<table class="an-table"><thead><tr><th class="an-stu-head">学生</th>' +
     cols.map(anHeadHtml).join('') + '</tr></thead><tbody>';
@@ -474,16 +474,25 @@ function anQuick(kind) {
 }
 function onTimeChange() { renderTimeline(); renderAnalytics(); }
 
-async function loadAnalytics() {
+async function loadAnalytics(keepFilter = false) {
   try {
+    const from = $('#anFrom').value, to = $('#anTo').value;
     const r = await call('analytics');
     AN = r;
     anOpen.clear(); anPickStep = 0;
-    $('#anFrom').value = ''; $('#anTo').value = '';
+    if (keepFilter) { $('#anFrom').value = from; $('#anTo').value = to; }
+    else { $('#anFrom').value = ''; $('#anTo').value = ''; }
+    $('#anUpdated').textContent = '数据读取：' + new Date().toLocaleTimeString('zh-CN', { hour12: false });
     renderTimeline();
     renderAnalytics();
   } catch (e) { $('#analyticsBox').innerHTML = '<div style="color:var(--red)">' + esc(e.message) + '</div>'; }
 }
+// 从题库页改完分类切回本页时自动重新取数，避免看到旧正确率
+function autoRefreshAnalytics() {
+  if (AN && $('#viewAnalysis') && !$('#viewAnalysis').classList.contains('hidden')) loadAnalytics(true);
+}
+window.addEventListener('focus', autoRefreshAnalytics);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) autoRefreshAnalytics(); });
 async function init() {
   initEdgeDrawer();
   setEdgeDrawerVisible(true);
