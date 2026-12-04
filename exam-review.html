@@ -323,7 +323,7 @@ async function makeFeedback() {
 // ===== 正确率分析：渐变色 + 时间轴 + 章/节/知识点展开式表格 =====
 let AN = null;                    // 云函数返回的完整明细
 const AN_UNASSIGNED = 'unassigned';
-const anOpen = new Set();         // 已展开的分组 key：'c:'+chapterId / 's:'+sectionId
+const anOpen = new Set();         // 展开 key：studentId+'|c:'+chapterId（章→节行）或 studentId+'|s:'+sectionId（节→知识点行）
 
 // 正确率 0~1 → 深红→浅红→黄→浅绿→深绿 渐变（HSV 色相 0→120）
 function rateColor(rate) {
@@ -349,47 +349,56 @@ function anAgg(list) {
   for (const r of list) { c += r.correct; p += r.points; m += r.maxPoints; }
   return { a: list.length, c, p, m, rate: c / list.length };
 }
-// 单元格：有作答才着色，无作答显示白色
-function anCell(x) {
-  if (!x) return '<td class="an-blank">—</td>';
-  const col = rateColor(x.rate);
-  return `<td class="an-rate" style="background:${col.bg};color:${col.fg}">` +
-    `<b>${rateText(x.rate)}</b><br><span class="small">${x.c}/${x.a} 题 · ${x.p}/${x.m} 分</span></td>`;
+// 单元格：有作答才着色，无作答显示白色；可点击的章单元格带展开箭头
+function anCell(x, clickable, open, key) {
+  const col = x ? rateColor(x.rate) : { bg: '#fff', fg: '#b6bec9' };
+  const caret = clickable
+    ? `<a href="javascript:void(0)" class="an-caret" onclick="anToggleCell('${encodeURIComponent(key)}')">${open ? '▾' : '▸'}</a> `
+    : '';
+  const inner = x
+    ? `<b>${rateText(x.rate)}</b><br><span class="small">${x.c}/${x.a} 题 · ${x.p}/${x.m} 分</span>`
+    : '—';
+  return `<td class="an-rate${clickable ? ' an-clickable' : ''}" style="background:${col.bg};color:${col.fg}">${caret}${inner}</td>`;
+}
+function anBlank() { return '<td class="an-blank">—</td>'; }
+
+// 矩阵列：学生 | 各章 | 未归类（不再横向加列，改为纵向下钻）
+function anBuildCols() {
+  const cols = (AN.chapters || []).map(ch => ({
+    id: ch.id, title: `${ch.no} ${ch.title}`, match: r => r.chapterId === ch.id
+  }));
+  cols.push({ id: AN_UNASSIGNED, title: '未归类', match: r => r.chapterId === AN_UNASSIGNED });
+  return cols;
 }
 
-// 构建矩阵列：学生 | 各章。点章展开成该章各节列，点节展开成知识点列。
-// 列 = { id, title, level:'chapter'|'section'|'kp', match(r), expandKey }
-function anBuildCols(chapters, sections, kps) {
-  const cols = [];
-  for (const ch of chapters) {
-    const chOpen = anOpen.has('c:' + ch.id);
-    cols.push({ id: ch.id, level: 'chapter', title: `${ch.no} ${ch.title}`,
-      match: r => r.chapterId === ch.id, expandKey: 'c:' + ch.id, open: chOpen });
-    if (chOpen) {
-      const secList = sections.filter(s => s.chapterId === ch.id)
-        .sort((a, b) => String(a.no).localeCompare(String(b.no), 'zh', { numeric: true }));
-      for (const sec of secList) {
-        const sOpen = anOpen.has('s:' + sec.id);
-        cols.push({ id: sec.id, level: 'section', title: `${sec.no} ${sec.title}`,
-          match: r => r.sectionId === sec.id, expandKey: 's:' + sec.id, open: sOpen });
-        if (sOpen) {
-          for (const kp of kps.filter(k => k.sectionId === sec.id)) {
-            cols.push({ id: kp.id, level: 'kp', title: kp.name,
-              match: r => r.kpId === kp.id, expandKey: null, open: false });
-          }
-          cols.push({ id: sec.id + '|un', level: 'kp', title: '未标注知识点',
-            match: r => r.sectionId === sec.id && r.kpId === AN_UNASSIGNED, expandKey: null, open: false });
-        }
+// 某个学生的某一章展开后的子行：每行一节，显示该节正确率与颜色；节可再展开知识点
+function anChapterSubRows(sid, myRows, ch, cols, sections, kps) {
+  let html = '';
+  const cells = (match, key, clickable) => cols.map(c =>
+    c.id === ch.id
+      ? anCell(anAgg(myRows.filter(match)), clickable, key ? anOpen.has(key) : false, key)
+      : anBlank()
+  ).join('');
+  const secList = sections.filter(s => s.chapterId === ch.id)
+    .sort((a, b) => String(a.no).localeCompare(String(b.no), 'zh', { numeric: true }));
+  for (const sec of secList) {
+    const sKey = `${sid}|s:${sec.id}`, open = anOpen.has(sKey);
+    html += `<tr class="an-sub-row"><td class="an-sub-label">` +
+      `<a href="javascript:void(0)" class="an-caret" onclick="anToggleCell('${encodeURIComponent(sKey)}')">${open ? '▾' : '▸'}</a> ` +
+      `${esc(sec.no)} ${esc(sec.title)}</td>` +
+      cells(r => r.sectionId === sec.id) + '</tr>';
+    if (open) {
+      for (const kp of kps.filter(k => k.sectionId === sec.id)) {
+        html += `<tr class="an-kp-row"><td class="an-kp-label">└ ${esc(kp.name)}</td>` +
+          cells(r => r.kpId === kp.id) + '</tr>';
       }
-      // 章下有题但未分配到任何节
-      if (sections.some(s => s.chapterId === ch.id))
-        cols.push({ id: ch.id + '|nosec', level: 'section', title: '未分节',
-          match: r => r.chapterId === ch.id && r.sectionId === AN_UNASSIGNED, expandKey: null, open: false });
+      html += `<tr class="an-kp-row"><td class="an-kp-label">└ 未标注知识点</td>` +
+        cells(r => r.sectionId === sec.id && r.kpId === AN_UNASSIGNED) + '</tr>';
     }
   }
-  cols.push({ id: AN_UNASSIGNED, level: 'chapter', title: '未归类',
-    match: r => r.chapterId === AN_UNASSIGNED, expandKey: null, open: false });
-  return cols;
+  html += `<tr class="an-sub-row"><td class="an-sub-label an-muted-label">未分节</td>` +
+    cells(r => r.chapterId === ch.id && r.sectionId === AN_UNASSIGNED) + '</tr>';
+  return html;
 }
 
 function renderAnalytics() {
@@ -398,28 +407,31 @@ function renderAnalytics() {
   const chapters = AN.chapters || [], sections = AN.sections || [], kps = AN.knowledgePoints || [];
   const names = new Map((AN.students || []).map(s => [s.id, s.name]));
   const sids = Array.from(new Set(rows.map(r => r.studentId)));
-  const cols = anBuildCols(chapters, sections, kps);
-  $('#anCrumb').innerHTML = '<span class="muted small">点章名 ▶ 展开该章各节，点节名 ▶ 展开知识点；没有作答的格显示白色。</span>';
+  const cols = anBuildCols();
+  $('#anCrumb').innerHTML = '<span class="muted small">点某个学生行里的章单元格 ▶ 该行向下展开，每行一节并显示该节正确率/颜色；点节名 ▶ 再展开知识点。没有作答的格显示白色。</span>';
 
   let html = '<table class="an-table"><thead><tr><th class="an-stu-head">学生</th>' +
-    cols.map(c => `<th class="an-th-${c.level}">` +
-      (c.expandKey
-        ? `<a href="javascript:void(0)" onclick="anToggle('${c.expandKey}')">${c.open ? '▾' : '▸'} ${esc(c.title)}</a>`
-        : esc(c.title)) + '</th>').join('') + '</tr></thead><tbody>';
+    cols.map(c => `<th class="an-th-chapter">${esc(c.title)}</th>`).join('') + '</tr></thead><tbody>';
   for (const sid of sids) {
     const myRows = rows.filter(r => r.studentId === sid);
-    html += `<tr><td class="an-stu-cell"><b>${esc(names.get(sid) || sid)}</b></td>`;
+    html += `<tr class="an-stu-row"><td class="an-stu-cell"><b>${esc(names.get(sid) || sid)}</b></td>`;
     for (const c of cols) {
-      const x = anAgg(myRows.filter(c.match));
-      html += anCell(x);
+      const clickable = c.id !== AN_UNASSIGNED;
+      const key = `${sid}|c:${c.id}`;
+      html += anCell(anAgg(myRows.filter(c.match)), clickable, anOpen.has(key), key);
     }
     html += '</tr>';
+    for (const ch of chapters) {
+      if (anOpen.has(`${sid}|c:${ch.id}`))
+        html += anChapterSubRows(sid, myRows, ch, cols, sections, kps);
+    }
   }
   html += '</tbody></table>';
   if (!rows.length) html += '<div class="muted">所选时间范围内没有已批改的作答记录</div>';
   $('#analyticsBox').innerHTML = html;
 }
-function anToggle(key) {
+function anToggleCell(k) {
+  const key = decodeURIComponent(k);
   if (anOpen.has(key)) anOpen.delete(key); else anOpen.add(key);
   renderAnalytics();
 }
