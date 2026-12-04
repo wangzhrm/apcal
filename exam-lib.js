@@ -67,23 +67,20 @@ function renderMath(el) {
   });
 }
 
-// 把不含 $ 定界符的裸 LaTeX 片段包成 $...$，让 KaTeX 能渲染
+// 把裸 LaTeX 命令包成 $...$；已有 $...$ / $$...$$ / \[...\] / \(...\) 的原样保留
 function wrapBareLatex(text) {
   if (!text) return '';
   let s = String(text);
-  // 已有 $...$ / $$...$$ 的部分先保护起来
   const holds = [];
-  s = s.replace(/(\$\$[\s\S]*?\$\$|\$[^$\n]*?\$)/g, m => {
-    holds.push(m);
-    return `\u0000${holds.length - 1}\u0000`;
-  });
-  // \begin{env}...\end{env} 整段（cases/align 等环境）优先包成 $...$ 并保护
-  s = s.replace(/\\begin\{([^}]+)\}[\s\S]*?\\end\{\1\}/g, m => {
-    holds.push(`$${m}$`);
-    return `\u0000${holds.length - 1}\u0000`;
-  });
-  // 匹配反斜杠命令及其花括号参数（含嵌套一层），如 \frac{\sqrt{2}}{2}、\dfrac{7}{6}、\infty
-  s = s.replace(/\\(?:dfrac|tfrac|cfrac|frac|sqrt|sum|int|lim|infty|theta|pi|cos|sin|tan|ln|log|cdot|times|pm|mp|le|ge|neq|approx|to|rightarrow|leftarrow|Rightarrow|Rightarrow|left|right|mathbb|mathrm|mathbf|text|quad|qquad|[a-zA-Z])(?:\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\})*/g, m => `$${m}$`);
+  const hold = m => { holds.push(m); return `\u0000${holds.length - 1}\u0000`; };
+  // 1) 已有数学定界符块先保护，长定界符在前。\[...\] 里的 \frac/\left 等不能再被拆成 inline math
+  s = s.replace(/(\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|\$[^$\n]*?\$)/g, hold);
+  // 2) \begin{env}...\end{env} 整段（cases/align 等环境）
+  s = s.replace(/\\begin\{([^}]+)\}[\s\S]*?\\end\{\1\}/g, m => hold(`$${m}$`));
+  // 3) \left ... \right 成对整体保护，避免 \left( 和 \right) 被拆进两个数学块
+  s = s.replace(/\\left[\s\S]*?\\right/g, m => hold(`$${m}$`));
+  // 4) 其余裸命令整体加 $...$；用 [a-zA-Z]+ 一次吃完整命令名，避免 \left 被 \le 截成 $\le$ft
+  s = s.replace(/\\[a-zA-Z]+(?:\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\})*/g, m => hold(`$${m}$`));
   // 还原保护段
   s = s.replace(/\u0000(\d+)\u0000/g, (_, n) => holds[Number(n)]);
   // 极限下标强制显示在 lim 正下方：\lim_{...} → \lim\limits_{...}（已带 limits 的跳过）
