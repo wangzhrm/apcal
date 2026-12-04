@@ -3,6 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
 <title>AP Calculus · 阅卷与分析</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
 <link rel="stylesheet" href="exam-style.css">
@@ -317,26 +320,21 @@ async function makeFeedback() {
       <div class="small muted">学生打开此链接，输入自己的用户名密码即可查看对错与得分。</div>`;
   } catch (e) { toast(e.message); }
 }
-// ===== 章节/节/知识点 正确率分析（渐变色 + 时间轴 + 三级下钻） =====
+// ===== 正确率分析：渐变色 + 时间轴 + 章/节/知识点展开式表格 =====
 let AN = null;                    // 云函数返回的完整明细
-let anLevel = 'chapter';          // chapter | section | kp
-let anChapterId = null, anSectionId = null;
 const AN_UNASSIGNED = 'unassigned';
+const anOpen = new Set();         // 已展开的分组 key：'c:'+chapterId / 's:'+sectionId
 
 // 正确率 0~1 → 深红→浅红→黄→浅绿→深绿 渐变（HSV 色相 0→120）
 function rateColor(rate) {
-  if (rate == null) return { bg: '#f2f4f7', fg: '#98a2b3' };
   const r = Math.max(0, Math.min(1, rate));
-  const hue = r * 120;                         // 0 红 → 60 黄 → 120 绿
-  const sat = 58 + Math.abs(r - 0.5) * 34;     // 两端更饱和
-  const light = 90 - Math.abs(r - 0.5) * 64;   // 两端明显更深（深绿/深红）
+  const hue = r * 120;
+  const sat = 58 + Math.abs(r - 0.5) * 34;
+  const light = 90 - Math.abs(r - 0.5) * 64;
   return { bg: `hsl(${hue.toFixed(0)} ${sat.toFixed(0)}% ${light.toFixed(0)}%)`,
            fg: light < 70 ? '#fff' : '#1f2937' };
 }
-function rateText(rate) {
-  if (rate == null) return '—';
-  return (rate * 100).toFixed(0) + '%';
-}
+function rateText(rate) { return rate == null ? '—' : (rate * 100).toFixed(0) + '%'; }
 
 // 时间范围内过滤后的明细
 function anRows() {
@@ -344,87 +342,85 @@ function anRows() {
   const from = $('#anFrom').value, to = $('#anTo').value;
   return AN.rows.filter(r => (!from || r.date >= from) && (!to || r.date <= to));
 }
-function anNames() {
-  const m = new Map((AN.students || []).map(s => [s.id, s.name]));
-  return m;
+// 把一组明细聚合成 {a,c,p,m,rate}
+function anAgg(list) {
+  if (!list.length) return null;
+  let c = 0, p = 0, m = 0;
+  for (const r of list) { c += r.correct; p += r.points; m += r.maxPoints; }
+  return { a: list.length, c, p, m, rate: c / list.length };
+}
+// 单元格：有作答才着色，无作答显示白色
+function anCell(x) {
+  if (!x) return '<td class="an-blank">—</td>';
+  const col = rateColor(x.rate);
+  return `<td class="an-rate" style="background:${col.bg};color:${col.fg}">` +
+    `<b>${rateText(x.rate)}</b><br><span class="small">${x.c}/${x.a} 题 · ${x.p}/${x.m} 分</span></td>`;
 }
 
-// 当前层级的列定义：[{id,title,drag}]
-function anColumns() {
-  const chapters = AN.chapters || [], sections = AN.sections || [], kps = AN.knowledgePoints || [];
-  if (anLevel === 'chapter') {
-    const cols = chapters.map(c => ({ id: c.id, title: `${c.no} ${c.title}`, drill: true }));
-    cols.push({ id: AN_UNASSIGNED, title: '未归类', drill: false });
-    return cols;
+// 构建矩阵列：学生 | 各章。点章展开成该章各节列，点节展开成知识点列。
+// 列 = { id, title, level:'chapter'|'section'|'kp', match(r), expandKey }
+function anBuildCols(chapters, sections, kps) {
+  const cols = [];
+  for (const ch of chapters) {
+    const chOpen = anOpen.has('c:' + ch.id);
+    cols.push({ id: ch.id, level: 'chapter', title: `${ch.no} ${ch.title}`,
+      match: r => r.chapterId === ch.id, expandKey: 'c:' + ch.id, open: chOpen });
+    if (chOpen) {
+      const secList = sections.filter(s => s.chapterId === ch.id)
+        .sort((a, b) => String(a.no).localeCompare(String(b.no), 'zh', { numeric: true }));
+      for (const sec of secList) {
+        const sOpen = anOpen.has('s:' + sec.id);
+        cols.push({ id: sec.id, level: 'section', title: `${sec.no} ${sec.title}`,
+          match: r => r.sectionId === sec.id, expandKey: 's:' + sec.id, open: sOpen });
+        if (sOpen) {
+          for (const kp of kps.filter(k => k.sectionId === sec.id)) {
+            cols.push({ id: kp.id, level: 'kp', title: kp.name,
+              match: r => r.kpId === kp.id, expandKey: null, open: false });
+          }
+          cols.push({ id: sec.id + '|un', level: 'kp', title: '未标注知识点',
+            match: r => r.sectionId === sec.id && r.kpId === AN_UNASSIGNED, expandKey: null, open: false });
+        }
+      }
+      // 章下有题但未分配到任何节
+      if (sections.some(s => s.chapterId === ch.id))
+        cols.push({ id: ch.id + '|nosec', level: 'section', title: '未分节',
+          match: r => r.chapterId === ch.id && r.sectionId === AN_UNASSIGNED, expandKey: null, open: false });
+    }
   }
-  if (anLevel === 'section') {
-    const secs = sections.filter(s => s.chapterId === anChapterId);
-    const used = new Set(anRows().filter(r => r.chapterId === anChapterId).map(r => r.sectionId));
-    const cols = secs.filter(s => used.has(s.id)).map(s => ({ id: s.id, title: `${s.no} ${s.title}`, drill: true }));
-    if (used.has(AN_UNASSIGNED)) cols.push({ id: AN_UNASSIGNED, title: '未归类', drill: false });
-    return cols;
-  }
-  // kp 层：只显示当前节下、且被作答使用过的知识点 + 未标注
-  const kpsSec = kps.filter(k => k.sectionId === anSectionId);
-  const used = new Set(anRows().map(r => r.kpId));
-  const cols = kpsSec.filter(k => used.has(k.id)).map(k => ({ id: k.id, title: k.name, drill: false }));
-  cols.push({ id: AN_UNASSIGNED, title: '未标注知识点', drill: false });
+  cols.push({ id: AN_UNASSIGNED, level: 'chapter', title: '未归类',
+    match: r => r.chapterId === AN_UNASSIGNED, expandKey: null, open: false });
   return cols;
-}
-// 明细行在当前层级下属于哪一列
-function anCellKey(r) {
-  if (anLevel === 'chapter') return r.chapterId;
-  if (anLevel === 'section') return r.sectionId;
-  return r.kpId;
 }
 
 function renderAnalytics() {
   if (!AN) return;
   const rows = anRows();
-  const cols = anColumns();
-  const names = anNames();
+  const chapters = AN.chapters || [], sections = AN.sections || [], kps = AN.knowledgePoints || [];
+  const names = new Map((AN.students || []).map(s => [s.id, s.name]));
   const sids = Array.from(new Set(rows.map(r => r.studentId)));
-  // 预聚合：studentId|colId -> {c,a,p,m}
-  const agg = new Map();
-  for (const r of rows) {
-    const key = r.studentId + '|' + anCellKey(r);
-    let x = agg.get(key);
-    if (!x) { x = { c: 0, a: 0, p: 0, m: 0 }; agg.set(key, x); }
-    x.a += 1; x.c += r.correct; x.p += r.points; x.m += r.maxPoints;
-  }
-  const crumb = $('#anCrumb');
-  const ch = (AN.chapters || []).find(c => c.id === anChapterId);
-  const sec = (AN.sections || []).find(s => s.id === anSectionId);
-  let crumbHtml = `<a href="javascript:void(0)" onclick="anDrill('chapter')">全部章节</a>`;
-  if (anLevel !== 'chapter' && ch) crumbHtml += ` › <a href="javascript:void(0)" onclick="anDrill('section','${ch.id}')">${esc(ch.no + ' ' + ch.title)}</a>`;
-  if (anLevel === 'kp' && sec) crumbHtml += ` › <b>${esc(sec.no + ' ' + sec.title)}</b>`;
-  crumb.innerHTML = crumbHtml;
+  const cols = anBuildCols(chapters, sections, kps);
+  $('#anCrumb').innerHTML = '<span class="muted small">点章名 ▶ 展开该章各节，点节名 ▶ 展开知识点；没有作答的格显示白色。</span>';
 
-  let html = '<table><thead><tr><th>学生</th>' + cols.map(c =>
-    `<th${c.drill ? ' class="an-drill"' : ''}>${c.drill ? `<a href="javascript:void(0)" onclick="anDrill('${anLevel === 'chapter' ? 'section' : 'kp'}','${c.id}')">${esc(c.title)} ›</a>` : esc(c.title)}</th>`
-  ).join('') + '</tr></thead><tbody>';
+  let html = '<table class="an-table"><thead><tr><th class="an-stu-head">学生</th>' +
+    cols.map(c => `<th class="an-th-${c.level}">` +
+      (c.expandKey
+        ? `<a href="javascript:void(0)" onclick="anToggle('${c.expandKey}')">${c.open ? '▾' : '▸'} ${esc(c.title)}</a>`
+        : esc(c.title)) + '</th>').join('') + '</tr></thead><tbody>';
   for (const sid of sids) {
-    html += `<tr><td><b>${esc(names.get(sid) || sid)}</b></td>`;
+    const myRows = rows.filter(r => r.studentId === sid);
+    html += `<tr><td class="an-stu-cell"><b>${esc(names.get(sid) || sid)}</b></td>`;
     for (const c of cols) {
-      const x = agg.get(sid + '|' + c.id);
-      if (!x || !x.a) { html += '<td class="muted">—</td>'; continue; }
-      const rate = x.c / x.a;
-      const color = rateColor(rate);
-      html += `<td style="background:${color.bg};color:${color.fg};text-align:center">` +
-        `<b>${rateText(rate)}</b><br><span class="small">${x.c}/${x.a} 题 · ${x.p}/${x.m} 分</span></td>`;
+      const x = anAgg(myRows.filter(c.match));
+      html += anCell(x);
     }
     html += '</tr>';
   }
   html += '</tbody></table>';
   if (!rows.length) html += '<div class="muted">所选时间范围内没有已批改的作答记录</div>';
-  else if (anLevel === 'kp') html += '<div class="muted small" style="margin-top:6px">知识点按本节实际作答显示；未分配知识点的题目归入「未标注知识点」。</div>';
   $('#analyticsBox').innerHTML = html;
 }
-
-function anDrill(level, id) {
-  if (level === 'chapter') { anLevel = 'chapter'; anChapterId = null; anSectionId = null; }
-  else if (level === 'section') { anLevel = 'section'; anChapterId = id; anSectionId = null; }
-  else { anLevel = 'kp'; anSectionId = id; }
+function anToggle(key) {
+  if (anOpen.has(key)) anOpen.delete(key); else anOpen.add(key);
   renderAnalytics();
 }
 
@@ -469,7 +465,7 @@ async function loadAnalytics() {
   try {
     const r = await call('analytics');
     AN = r;
-    anLevel = 'chapter'; anChapterId = null; anSectionId = null; anPickStep = 0;
+    anOpen.clear(); anPickStep = 0;
     $('#anFrom').value = ''; $('#anTo').value = '';
     renderTimeline();
     renderAnalytics();
