@@ -147,3 +147,21 @@ tr:hover td { background: #fafcff; }
 .modal .box { background: #fff; border-radius: 8px; padding: 14px 16px; max-width: 560px; width: 100%; max-height: 85vh; overflow: auto; }
 .loginbox { max-width: 420px; margin: 40px auto; }
 .toast { position: fixed; right: 16px; bottom: 16px; background: #1b2432; color: #fff; border-radius: 5px; padding: 7px 12px; z-index: 80; font-size: 12px; }
+
+/* 正确率分析：时间轴 + 下钻 */
+.an-toolbar { border-bottom: 1px solid var(--line); padding-bottom: 8px; margin-bottom: 8px; }
+.an-time-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.an-time-row input[type=date] { font-size: 12px; padding: 2px 4px; border: 1px solid var(--line); border-radius: 4px; }
+.an-timeline { display: flex; align-items: center; gap: 5px; margin-top: 7px; overflow-x: auto; padding-bottom: 2px; }
+.an-timeline .an-track { display: flex; align-items: center; gap: 2px; flex: 0 0 auto; }
+.an-tick { border: 1px solid #d5dce6; background: #eef2f7; color: #5b6675; font-size: 10px; padding: 2px 6px; border-radius: 3px; cursor: pointer; white-space: nowrap; }
+.an-tick.on { background: #33415a; color: #fff; border-color: #33415a; }
+.an-tick:hover { border-color: var(--blue); }
+.an-crumb { margin-top: 7px; font-size: 12px; color: #475569; }
+.an-crumb a { color: var(--blue); text-decoration: none; }
+.an-crumb a:hover { text-decoration: underline; }
+#analyticsBox table { font-size: 12px; }
+#analyticsBox th.an-drill { background: #eef4fb; }
+#analyticsBox th.an-drill a { color: var(--blue); text-decoration: none; }
+#analyticsBox th.an-drill a:hover { text-decoration: underline; }
+#analyticsBox td[style] { border: 1px solid #fff; text-align: center; }
