@@ -164,11 +164,14 @@ tr:hover td { background: #fafcff; }
 #analyticsBox .an-table th { background: #f8fafc; white-space: nowrap; text-align: center; }
 #analyticsBox .an-table th.an-stu-head { text-align: left; }
 #analyticsBox .an-table th.an-th-chapter { background: #eaf0f8; border-left: 1px solid #cbd5e1; }
-#analyticsBox .an-table th.an-th-section { background: #f2f6fb; font-size: 11px; font-weight: 500; }
-#analyticsBox .an-table th.an-th-kp { background: #f8fafc; font-size: 10px; font-weight: 400; color: #64748b; }
-#analyticsBox .an-table th a { color: var(--blue); text-decoration: none; }
-#analyticsBox .an-table th a:hover { text-decoration: underline; }
 #analyticsBox .an-stu-cell { background: #eef2f8; font-weight: 600; white-space: nowrap; }
 #analyticsBox .an-blank { background: #fff !important; color: #b6bec9 !important; text-align: center; border: 1px solid #eef1f5; }
 #analyticsBox .an-rate { text-align: center; border: 1px solid #fff; }
 #analyticsBox .an-rate .small { font-size: 10px; opacity: .85; }
+#analyticsBox .an-clickable { cursor: pointer; }
+#analyticsBox .an-caret { display: inline-block; min-width: 12px; color: var(--blue); text-decoration: none; }
+#analyticsBox .an-caret:hover { text-decoration: underline; }
+#analyticsBox .an-sub-label { background: #f8fafc; color: #334155; white-space: nowrap; padding-left: 14px; }
+#analyticsBox .an-kp-label { background: #fcfdff; color: #64748b; white-space: nowrap; padding-left: 30px; font-size: 11px; }
+#analyticsBox .an-muted-label { color: #94a3b8; }
+#analyticsBox .an-sub-row td.an-rate, #analyticsBox .an-kp-row td.an-rate { font-size: 11px; }
