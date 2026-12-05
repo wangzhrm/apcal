@@ -43,6 +43,14 @@ async function call(action, payload = {}) {
 function esc(v) {
   return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 }
+// FRQ 手写照片答案：答案字符串以 photo: 开头，后面是云端图片直链
+function isPhotoAnswer(v) { return typeof v === 'string' && v.startsWith('photo:'); }
+function photoUrlOf(v) { return isPhotoAnswer(v) ? v.slice(6) : ''; }
+function answerPhotoHtml(v, cls) {
+  const url = photoUrlOf(v);
+  if (!url) return '';
+  return `<a href="${esc(url)}" target="_blank" rel="noopener"><img class="${cls || 'ans-photo'}" src="${esc(url)}" alt="学生手写答案" title="点击放大查看"></a>`;
+}
 function fmtTime(v) {
   if (!v) return '—';
   const d = new Date(v);
