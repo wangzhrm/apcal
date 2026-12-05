@@ -58,8 +58,9 @@ function render(d) {
     const s = d.scores.find(x => x.questionId === q.id) || { points: 0, maxPoints: 1 };
     const ok = Number(s.points) + 1e-9 >= Number(s.maxPoints);
     const ans = d.answers[q.id] || '（空白）';
+    const photoAns = isPhotoAnswer(ans);
     const ch = (q.choices || []).find(c => c.label === String(ans).replace(/[^A-D]/g, '').toUpperCase());
-    const shown = q.type === 'mc' ? (ans + (ch ? '. ' + ch.text : '')) : ans;
+    const shown = q.type === 'mc' ? (ans + (ch ? '. ' + ch.text : '')) : (photoAns ? '' : ans);
     const stemHtml = displayWithFigures(q.stem, q.figures || []);
     return `<div class="panel">
       <div class="row">
@@ -69,7 +70,7 @@ function render(d) {
         <span class="badge">${s.points} / ${s.maxPoints} 分</span>
       </div>
       <div class="rendered">${stemHtml}</div>
-      <div class="small"><b>你的答案：</b><span class="rendered" style="display:inline-block;padding:4px 8px">${displayText(shown)}</span></div>
+      <div class="small"><b>你的答案：</b>${photoAns ? answerPhotoHtml(ans) : `<span class="rendered" style="display:inline-block;padding:4px 8px">${displayText(shown)}</span>`}</div>
       <div class="small"><b>正确答案：</b><span class="rendered" style="display:inline-block;padding:4px 8px">${displayText(q.type === 'mc' ? (s.correctAnswer || '—') : '见参考答案')}</span></div>
       ${q.type === 'frq' && s.feedback ? `<div class="small muted" style="margin-top:6px">老师点评：${esc(s.feedback)}</div>` : ''}
     </div>`;
