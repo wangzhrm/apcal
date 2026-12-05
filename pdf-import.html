@@ -52,7 +52,13 @@
   #libList .card .rendered { background: #fff; border-color: #e2e7ef; }
   #libList .card .rendered.answer { background: #f8fdf8; border-color: #d5e8d5; }
   body.hide-answers #libList .answer-zone { display: none !important; }
-  body.hide-answers #libList .mc-options input[type=radio] { display: none; }
+  body.hide-answers #libList .mc-options label { cursor: pointer; }
+  body.hide-answers #libList .mc-options label:hover { background: #eef4ff; border-radius: 4px; }
+  #libList .ans-hint { font-size: 11px; color: #98a2b3; font-weight: 400; }
+  #libList .ans-feedback { font-size: 12px; font-weight: 600; margin: 3px 0 0; }
+  #libList .ans-feedback.ok { color: #1d9e75; }
+  #libList .ans-feedback.bad { color: #d92d20; }
+  #libList .ans-feedback.none { color: #b54708; }
   #answerToggle { position: fixed; right: 14px; bottom: 14px; width: 20px; height: 20px; border-radius: 50%;
     background: #9aa3af; border: 2px solid #fff; box-shadow: 0 1px 4px #0003; cursor: pointer; z-index: 40; padding: 0; }
   #answerToggle.on { background: #6b7280; }
@@ -567,6 +573,8 @@ function toggleAnswers() {
   const btn = $('#answerToggle');
   btn.dataset.tip = hidden ? '显示答案' : '隐藏答案';
   btn.classList.toggle('on', !hidden);
+  // 隐藏答案时选项不预选，显示答案时恢复题库里存的答案，并清掉刚才的自测提示
+  renderList('lib');
 }
 
 // 右上角「修改分类」：在只读文本与可编辑下拉之间切换
@@ -701,6 +709,7 @@ function classViewHtml(d, m) {
 function cardHtml(m, i) {
   const d = STORE[m][i];
   const id = `${m}-${i}`;
+  const selfCheck = m === 'lib' && document.body.classList.contains('hide-answers');
   const partOpts = ['1A', '1B', '2A', '2B', 'unassigned'].map(p =>
     `<option value="${p}" ${d.examPart === p ? 'selected' : ''}>${p === 'unassigned' ? '未分类' : p}</option>`).join('');
 
@@ -715,13 +724,14 @@ function cardHtml(m, i) {
     </span>`;
 
   const choicesHtml = d.type === 'mc'
-    ? `<div class="row choice-label"><b>选项</b></div>
+    ? `<div class="row choice-label"><b>选项</b>${selfCheck ? '<span class="ans-hint">点选项可自检，不会改动题库答案</span>' : ''}</div>
        <div class="choice-area mc-options">${d.choices.map(c => `
         <label class="choice">
-          <input type="radio" name="ans-${id}" ${d.answer_mc === c.label ? 'checked' : ''}
-                 onchange="edit('${m}', ${i}, 'answer_mc', '${c.label}')">
+          <input type="radio" name="ans-${id}" ${!selfCheck && d.answer_mc === c.label ? 'checked' : ''}
+                 onchange="chooseAnswer('${m}', ${i}, '${c.label}')">
           ${esc(c.label)}. <span>${displayText(c.text)}</span>
-        </label>`).join('')}</div>`
+        </label>`).join('')}</div>
+       ${selfCheck ? `<div class="ans-feedback" id="ansFb-${m}-${i}"></div>` : ''}`
     : `<div class="row gray-bar answer-zone"><b>答案</b>${ansBtns}</div>
        <div class="rendered answer answer-zone">${displayText(d.answer_text) || '<span style="color:#99a">（无答案）</span>'}</div>`;
 
@@ -848,6 +858,28 @@ function saveCodeModal() {
   }
   closeCodeModal();
   renderList(m);
+}
+
+// 答案隐藏时点选项 = 自测：只对照题库里存的答案判定，不改动任何数据
+function chooseAnswer(m, i, label) {
+  if (m === 'lib' && document.body.classList.contains('hide-answers')) {
+    const d = STORE[m][i];
+    const fb = document.getElementById(`ansFb-${m}-${i}`);
+    if (!fb) return;
+    fb.className = 'ans-feedback';
+    if (!d.answer_mc) {
+      fb.classList.add('none');
+      fb.textContent = '题库未存正确答案，无法判定';
+    } else if (label === d.answer_mc) {
+      fb.classList.add('ok');
+      fb.textContent = '✓ 回答正确';
+    } else {
+      fb.classList.add('bad');
+      fb.textContent = '✗ 回答错误，请再试一次';
+    }
+    return;
+  }
+  edit(m, i, 'answer_mc', label);
 }
 
 // ---------- 编辑 ----------
@@ -1206,6 +1238,6 @@ async function saveRow(i) {
 
 adminReady.then(init).catch(e => setStatus('初始化失败：' + e.message));
 </script>
-<button id="answerToggle" class="hidden" type="button" data-tip="显示答案" title="显示 / 隐藏答案" onclick="toggleAnswers()"></button>
+<button id="answerToggle" class="hidden" type="button" data-tip="显示答案" title="显示 / 隐藏答案；隐藏时可点选项自测" onclick="toggleAnswers()"></button>
 </body>
 </html>
