@@ -135,6 +135,11 @@ tr:hover td { background: #fafcff; }
 .opt:hover { background: #f5f9ff; }
 .opt.sel { border-color: var(--blue); background: #eef5ff; }
 .opt .ltr { display: inline-block; border: 1px solid #8494a8; border-radius: 50%; width: 18px; height: 18px; text-align: center; line-height: 16px; margin-right: 7px; font-size: 11px; }
+.frq-tabs { display: flex; gap: 6px; margin-bottom: 7px; }
+.frq-tabs button { background: #f1f5f9; border: 1px solid #cdd5e0; border-radius: 5px; padding: 3px 10px; cursor: pointer; color: #445; }
+.frq-tabs button.on { background: #2563eb; border-color: #2563eb; color: #fff; }
+.frq-photo { margin: 6px 0; }
+.ans-photo { max-width: 100%; max-height: 170px; border: 1px solid #cdd5e0; border-radius: 5px; cursor: zoom-in; display: block; }
 .exam-foot { position: fixed; bottom: 0; left: 0; right: 0; background: #e9f0fa; border-top: 1px solid #b9cbe3; padding: 6px 14px; display: flex; justify-content: center; align-items: center; gap: 12px; z-index: 20; }
 .intro { max-width: 620px; margin: 28px auto; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 18px 22px; box-shadow: 0 4px 16px #1b24320d; }
 .intro h2 { text-align: center; margin: 0 0 14px; font-size: 18px; }
