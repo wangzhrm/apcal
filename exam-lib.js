@@ -49,7 +49,38 @@ function photoUrlOf(v) { return isPhotoAnswer(v) ? v.slice(6) : ''; }
 function answerPhotoHtml(v, cls) {
   const url = photoUrlOf(v);
   if (!url) return '';
-  return `<a href="${esc(url)}" target="_blank" rel="noopener"><img class="${cls || 'ans-photo'}" src="${esc(url)}" alt="学生手写答案" title="点击放大查看"></a>`;
+  const safe = esc(url);
+  // 缩略图 + 「显示图片」按钮：都在当前页内打开大图，不再只跳新标签页
+  return `<span class="ans-photo-box" data-url="${safe}">` +
+    `<img class="${cls || 'ans-photo'}" src="${safe}" alt="学生手写答案" title="点击查看大图" ` +
+      `onclick="openAnswerPhoto(this.closest('.ans-photo-box').dataset.url)">` +
+    `<span class="ans-photo-actions">` +
+      `<button type="button" class="small" onclick="openAnswerPhoto(this.closest('.ans-photo-box').dataset.url)">显示图片</button>` +
+      `<a class="small" href="${safe}" target="_blank" rel="noopener">新标签页打开</a>` +
+    `</span></span>`;
+}
+// 当前页内的大图查看器
+let answerPhotoLightbox = null;
+function openAnswerPhoto(url) {
+  if (!url) return;
+  if (!answerPhotoLightbox) {
+    answerPhotoLightbox = document.createElement('div');
+    answerPhotoLightbox.className = 'photo-lightbox';
+    answerPhotoLightbox.innerHTML =
+      '<button type="button" class="photo-lightbox-close" onclick="closeAnswerPhoto()">关闭 ✕</button>' +
+      '<img alt="学生手写答案大图">';
+    answerPhotoLightbox.addEventListener('click', e => {
+      if (e.target === answerPhotoLightbox) closeAnswerPhoto();
+    });
+    document.body.appendChild(answerPhotoLightbox);
+  }
+  answerPhotoLightbox.querySelector('img').src = url;
+  answerPhotoLightbox.style.display = 'flex';
+  document.body.style.overflow = 'hidden';
+}
+function closeAnswerPhoto() {
+  if (answerPhotoLightbox) answerPhotoLightbox.style.display = 'none';
+  document.body.style.overflow = '';
 }
 function fmtTime(v) {
   if (!v) return '—';
