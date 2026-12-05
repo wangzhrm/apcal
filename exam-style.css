@@ -140,6 +140,12 @@ tr:hover td { background: #fafcff; }
 .frq-tabs button.on { background: #2563eb; border-color: #2563eb; color: #fff; }
 .frq-photo { margin: 6px 0; }
 .ans-photo { max-width: 100%; max-height: 170px; border: 1px solid #cdd5e0; border-radius: 5px; cursor: zoom-in; display: block; }
+.ans-photo-box { display: inline-block; max-width: 100%; }
+.ans-photo-actions { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
+.ans-photo-actions a { color: var(--blue); }
+.photo-lightbox { display: none; position: fixed; inset: 0; z-index: 9999; background: rgba(15,23,42,.82); align-items: center; justify-content: center; padding: 30px; }
+.photo-lightbox img { max-width: 100%; max-height: 92vh; object-fit: contain; border-radius: 6px; background: #fff; box-shadow: 0 8px 40px #0005; }
+.photo-lightbox-close { position: absolute; top: 14px; right: 18px; background: #fff; border: 1px solid #cbd5e1; border-radius: 5px; padding: 5px 12px; cursor: pointer; font-size: 13px; }
 .exam-foot { position: fixed; bottom: 0; left: 0; right: 0; background: #e9f0fa; border-top: 1px solid #b9cbe3; padding: 6px 14px; display: flex; justify-content: center; align-items: center; gap: 12px; z-index: 20; }
 .intro { max-width: 620px; margin: 28px auto; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 18px 22px; box-shadow: 0 4px 16px #1b24320d; }
 .intro h2 { text-align: center; margin: 0 0 14px; font-size: 18px; }
