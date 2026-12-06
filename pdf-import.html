@@ -678,6 +678,14 @@ function renderList(m) {
   const list = STORE[m];
   if (m === 'draft') {
     list.sort((a, b) => a.page - b.page);
+    // 按 PDF 文件分组编号，供「第 N 题」显示；云端题库用 listQuestions 返回的 importIndex
+    const numOf = v => { const n = parseInt(String(v ?? ''), 10); return Number.isFinite(n) ? n : 0; };
+    const byFile = {};
+    list.forEach(d => { const k = d.fileName || ''; (byFile[k] = byFile[k] || []).push(d); });
+    Object.values(byFile).forEach(g => {
+      g.sort((a, b) => (a.page || 0) - (b.page || 0) || numOf(a.number) - numOf(b.number));
+      g.forEach((d, j) => { d._ordinal = j + 1; });
+    });
     $('#draftCount').textContent = `待审阅：${list.length} 题`;
     $('#saveBtn').disabled = !list.length;
   }
@@ -715,6 +723,8 @@ function classViewHtml(d, m) {
 function cardHtml(m, i) {
   const d = STORE[m][i];
   const id = `${m}-${i}`;
+  // 识别顺序号：题库来自云端 importIndex，待审阅来自本地 _ordinal
+  const ordinal = d.importIndex || d._ordinal;
   const selfCheck = m === 'lib' && document.body.classList.contains('hide-answers');
   const partOpts = ['1A', '1B', '2A', '2B', 'unassigned'].map(p =>
     `<option value="${p}" ${d.examPart === p ? 'selected' : ''}>${p === 'unassigned' ? '未分类' : p}</option>`).join('');
@@ -766,8 +776,8 @@ function cardHtml(m, i) {
 
   return `
   <div class="card">
-    <div class="meta gray-bar">
-      ${d.page ? `第 ${d.page} 页 · ` : ''}题号 ${esc(d.number)} · ${d.type === 'mc' ? '选择题' : '自由题'} ·
+    <div class="meta gray-bar" title="${d.page ? `PDF 第 ${d.page} 页 · ` : ''}${d.number ? `原题号 ${esc(d.number)}` : ''}">
+      ${ordinal ? `第 ${ordinal} 题` : (d.number ? `题号 ${esc(d.number)}` : '未编号')} · ${d.type === 'mc' ? '选择题' : '自由题'} ·
       计算器：${esc(d.calculator)}${d.sourceName ? ` · 来源：${esc(d.sourceName)}` : ''}
     </div>
 
