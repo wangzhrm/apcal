@@ -167,11 +167,11 @@
   <section id="lib" class="hidden">
     <div class="panel">
       <div class="row">
-        <select id="libChapter" onchange="fillSectionSelect($('#libSection'), this.value, { all: true })"></select>
-        <select id="libSection"></select>
-        <select id="libSource"><option value="">全部来源</option><option value="unassigned">未指定来源</option></select>
+        <select id="libChapter" onchange="fillSectionSelect($('#libSection'), this.value, { all: true }); onLibFilterChange()"></select>
+        <select id="libSection" onchange="onLibFilterChange()"></select>
+        <select id="libSource" onchange="onLibFilterChange()"><option value="">全部来源</option><option value="unassigned">未指定来源</option></select>
         <select id="libFile"><option value="">全部PDF文件</option><option value="unassigned">无PDF文件</option></select>
-        <select id="libPart">
+        <select id="libPart" onchange="onLibFilterChange()">
           <option value="">全部部分</option>
           <option value="1A">1A 无计算器选择</option>
           <option value="1B">1B 计算器选择</option>
@@ -932,14 +932,20 @@ async function saveAll() {
 }
 
 // ---------- 题库 ----------
-async function loadLibrary() {
-  const params = {
+// includeFile=false 用于刷新 PDF 下拉：不能带当前文件条件，否则其他 PDF 会被排除
+function libParams(includeFile = true) {
+  const p = {
     chapterId: $('#libChapter').value || undefined,
     sectionId: $('#libSection').value || undefined,
     sourceId: $('#libSource').value || undefined,
-    sourceFileId: $('#libFile').value || undefined,
     examPart: $('#libPart').value || undefined,
   };
+  if (includeFile) p.sourceFileId = $('#libFile').value || undefined;
+  return p;
+}
+
+async function loadLibrary() {
+  const params = libParams(true);
   try {
     const { questions, sourceFiles } = await call('listQuestions', params);
     STORE.lib = questions;
@@ -961,25 +967,29 @@ function fillPdfFileSelect(files) {
   if (cur && Array.from(el.options).some(o => o.value === cur)) el.value = cur;
 }
 
-// 初始加载 PDF 文件下拉，不拉题目
+// 按当前章/节等条件刷新 PDF 下拉；若原选中文件已无匹配题目，则清空并重新查询
 async function loadPdfFiles() {
   try {
-    const { sourceFiles } = await call('listQuestions', { limit: 1 });
+    const { sourceFiles } = await call('listQuestions', { ...libParams(false), limit: 1 });
     if (sourceFiles) fillPdfFileSelect(sourceFiles);
   } catch (e) {
     console.warn('PDF 文件列表加载失败', e);
   }
 }
 
+async function onLibFilterChange() {
+  const sel = $('#libFile');
+  const prev = sel ? sel.value : '';
+  await loadPdfFiles();
+  if (prev && sel && !Array.from(sel.options).some(o => o.value === prev)) {
+    sel.value = '';
+    await loadLibrary();
+  }
+}
+
 // 删除符合当前所有筛选条件的题目（与查询用完全相同的条件）
 async function deleteFiltered() {
-  const params = {
-    chapterId: $('#libChapter').value || undefined,
-    sectionId: $('#libSection').value || undefined,
-    sourceId: $('#libSource').value || undefined,
-    sourceFileId: $('#libFile').value || undefined,
-    examPart: $('#libPart').value || undefined,
-  };
+  const params = Object.fromEntries(Object.entries(libParams(true)).filter(([, v]) => v !== undefined));
   if (!Object.keys(params).length) {
     alert('请至少设置一个筛选条件，避免误删整个题库');
     return;
