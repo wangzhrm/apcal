@@ -170,6 +170,7 @@
         <select id="libChapter" onchange="fillSectionSelect($('#libSection'), this.value, { all: true })"></select>
         <select id="libSection"></select>
         <select id="libSource"><option value="">全部来源</option><option value="unassigned">未指定来源</option></select>
+        <select id="libFile"><option value="">全部PDF文件</option><option value="unassigned">无PDF文件</option></select>
         <select id="libPart">
           <option value="">全部部分</option>
           <option value="1A">1A 无计算器选择</option>
@@ -179,6 +180,7 @@
           <option value="unassigned">未分类</option>
         </select>
         <button class="primary" onclick="loadLibrary()">查询</button>
+        <button class="small" style="color:var(--red)" onclick="deleteFiltered()" title="删除符合当前所有筛选条件的题目">删除筛选结果</button>
       </div>
     </div>
     <div id="libList"></div>
@@ -296,6 +298,8 @@ async function call(name, data = {}) {
   const res = await app.callFunction({ name, data });
   const out = res?.result ?? res;
   if (out && out.error) throw new Error(out.error);
+  // 云函数内部抛错时返回 errorCode/errorMessage，转成可读异常
+  if (out && out.errorCode !== undefined && out.errorMessage) throw new Error(out.errorMessage);
   return out;
 }
 
@@ -478,6 +482,7 @@ async function loadData(allowRelogin = false) {
   fillSectionSelect($('#libSection'), '', { all: true });
   onScopeChange();
   await loadSources();
+  await loadPdfFiles();
   setStatus('已连接 · ' + outline.length + ' 章 ' + secCount + ' 节');
   return true;
 }
@@ -700,6 +705,7 @@ function classViewHtml(d, m) {
     ['节', sec ? `${sec.no} ${sec.title_zh}` : '未分类'],
     ['来源', sourceName || '未分类'],
   ];
+  if (d.fileName) tags.push(['PDF文件', d.fileName]);
   if (m === 'lib') tags.push(['知识点', kpName || '未分类']);
   return `<div class="row gray-bar class-view">` +
     tags.map(([k, v]) => `<span class="tag"><b>${esc(k)}：</b>${esc(v || '未分类')}</span>`).join('') +
@@ -931,15 +937,68 @@ async function loadLibrary() {
     chapterId: $('#libChapter').value || undefined,
     sectionId: $('#libSection').value || undefined,
     sourceId: $('#libSource').value || undefined,
+    sourceFileId: $('#libFile').value || undefined,
     examPart: $('#libPart').value || undefined,
   };
   try {
-    const { questions } = await call('listQuestions', params);
+    const { questions, sourceFiles } = await call('listQuestions', params);
     STORE.lib = questions;
+    if (sourceFiles) fillPdfFileSelect(sourceFiles);
     await loadKnowledgePoints();
     renderList('lib');
   } catch (e) {
     alert('查询失败：' + e.message);
+  }
+}
+
+// 填充 PDF 文件下拉（listQuestions 返回 [{id, filename, count}]），保留当前选中项
+function fillPdfFileSelect(files) {
+  const el = $('#libFile');
+  if (!el) return;
+  const cur = el.value;
+  el.innerHTML = '<option value="">全部PDF文件</option><option value="unassigned">无PDF文件</option>' +
+    files.map(f => `<option value="${esc(f.id)}">${esc(f.filename)}${f.count ? `（${f.count}题）` : ''}</option>`).join('');
+  if (cur && Array.from(el.options).some(o => o.value === cur)) el.value = cur;
+}
+
+// 初始加载 PDF 文件下拉，不拉题目
+async function loadPdfFiles() {
+  try {
+    const { sourceFiles } = await call('listQuestions', { limit: 1 });
+    if (sourceFiles) fillPdfFileSelect(sourceFiles);
+  } catch (e) {
+    console.warn('PDF 文件列表加载失败', e);
+  }
+}
+
+// 删除符合当前所有筛选条件的题目（与查询用完全相同的条件）
+async function deleteFiltered() {
+  const params = {
+    chapterId: $('#libChapter').value || undefined,
+    sectionId: $('#libSection').value || undefined,
+    sourceId: $('#libSource').value || undefined,
+    sourceFileId: $('#libFile').value || undefined,
+    examPart: $('#libPart').value || undefined,
+  };
+  if (!Object.keys(params).length) {
+    alert('请至少设置一个筛选条件，避免误删整个题库');
+    return;
+  }
+  try {
+    // 先按相同条件查询，让用户确认将删除哪些题目
+    const { questions } = await call('listQuestions', { ...params, limit: 1000 });
+    const n = (questions || []).length;
+    if (!n) { alert('当前筛选条件下没有题目'); return; }
+    const fileSel = $('#libFile');
+    const fileLabel = fileSel && fileSel.value && fileSel.selectedIndex >= 0
+      ? fileSel.options[fileSel.selectedIndex].text : '全部PDF';
+    if (!confirm(`将删除符合当前筛选条件的 ${n} 道题目（${fileLabel}）。\n此操作不可恢复，确定继续吗？`)) return;
+    const token = localStorage.getItem('apcal_admin_token_v1') || '';
+    const { deleted } = await call('listQuestions', { ...params, action: 'delete', adminToken: token });
+    alert(`已删除 ${deleted} 道题目`);
+    await loadLibrary();
+  } catch (e) {
+    alert('删除失败：' + e.message);
   }
 }
 
