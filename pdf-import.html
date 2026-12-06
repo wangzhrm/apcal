@@ -111,6 +111,8 @@
   .modal-box textarea { min-height: 140px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
   .modal-box textarea.code-option { min-height: 72px; }
   .modal-box label { display: block; margin: 7px 0 3px; font-weight: 600; font-size: 12px; }
+  .img-url-row { display: flex; gap: 6px; align-items: center; margin: 4px 0; }
+  .img-url-row input { flex: 1; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
 </style>
 </head>
 <body class="hide-answers">
@@ -120,6 +122,8 @@
   <button id="tabImport" class="on" onclick="showTab('import')">导入 PDF</button>
   <button id="tabLib" onclick="showTab('lib')">题库</button>
   <nav>
+    <a href="pdf-import.html?tab=lib">题库</a>
+    <a href="pdf-import.html">PDF 导入</a>
     <a href="exam-manage.html">学生与组卷</a>
     <a href="exam-review.html">阅卷与分析</a>
     <a href="javascript:void(0)" onclick="openKpTree()">知识点</a>
@@ -194,6 +198,9 @@
     <div class="row"><b id="codeModalTitle">编辑源码</b><button class="ghost" style="margin-left:auto" onclick="closeCodeModal()">关闭</button></div>
     <label id="codeModalHint">支持 $LaTeX$ / $$…$$。修改后点「保存」写回题库。</label>
     <div id="codeModalFields"></div>
+    <label>题目图片 URL（一图一框；清空某框即删除该图片，留空的框不会保存）</label>
+    <div id="codeImageRows"></div>
+    <button class="ghost small" type="button" onclick="addImageUrlRow()">+ 添加图片</button>
     <div class="row" style="margin-top:12px">
       <button class="primary" onclick="saveCodeModal()">保存</button>
       <span id="codeModalMsg" style="font-size:13px;color:#c33"></span>
@@ -436,6 +443,7 @@ async function ensureLogin() {
 }
 
 async function init() {
+  if (new URLSearchParams(location.search).get('tab') === 'lib') showTab('lib');
   setStatus('登录中…');
   await loadData(true);
 }
@@ -861,15 +869,27 @@ function openCodeModal(m, i, kind) {
     fields.push(`<label for="codeAnswer">答案源码</label><textarea id="codeAnswer" class="code-field" data-role="answer" spellcheck="false">${esc(d.answer_text || '')}</textarea>`);
   }
   $('#codeModalFields').innerHTML = fields.join('');
+  $('#codeImageRows').innerHTML = '';
+  (d.figures || []).forEach(f => addImageUrlRow(f.url || '', !!(f.codeSpec && f.codeSpec.expressions && !f.url && !f.fileID)));
+  if (!(d.figures || []).length) addImageUrlRow('');
   $('#codeModalMsg').textContent = '';
   $('#codeModal').classList.remove('hidden');
   const focusEl = kind === 'answer' && !codeCtx.mc ? $('#codeAnswer') : $('#codeStem');
   if (focusEl) focusEl.focus();
 }
 
+function addImageUrlRow(url = '', keepNoUrl = false) {
+  const row = document.createElement('div');
+  row.className = 'img-url-row';
+  row.innerHTML = `<input class="image-url" type="text" placeholder="https://…" value="${esc(url)}" data-original="${esc(url)}" data-keep="${keepNoUrl ? '1' : '0'}">` +
+    `<button class="ghost small" type="button" onclick="this.parentElement.remove()">删除</button>`;
+  $('#codeImageRows').appendChild(row);
+}
+
 function closeCodeModal() {
   $('#codeModal').classList.add('hidden');
   $('#codeModalFields').innerHTML = '';
+  $('#codeImageRows').innerHTML = '';
   codeCtx = null;
 }
 
@@ -881,7 +901,33 @@ async function saveCodeModal() {
   const stemEl = fields.find(f => f.dataset.role === 'stem');
   if (stemEl) d.stem = stemEl.value;
 
-  const patch = { stem: d.stem };
+  // 图片 URL：按输入框顺序重建 figures；URL 未变时保留原 fileID/codeSpec 等元数据
+  const oldFigures = d.figures || [];
+  const figureMap = {};
+  const newFigures = [];
+  Array.from($('#codeImageRows').querySelectorAll('input.image-url')).forEach((inp, j) => {
+    const url = inp.value.trim();
+    if (!url) {
+      // 无 URL 但含 Desmos 代码的图要保留，不能在保存时误删
+      if (inp.dataset.keep === '1') {
+        figureMap[j] = newFigures.length;
+        newFigures.push({ ...(oldFigures[j] || {}) });
+      }
+      return;
+    }
+    figureMap[j] = newFigures.length;
+    const base = oldFigures[j] || {};
+    const unchanged = inp.dataset.original && url === inp.dataset.original;
+    newFigures.push({ ...base, url, fileID: unchanged ? (base.fileID || '') : '' });
+  });
+  d.figures = newFigures;
+  // 删除图片后，题干里的 [[FIGn]] 占位符要跟着重新编号；被删除的占位符去掉
+  d.stem = (d.stem || '').replace(/\[\[FIG(\d+)\]\]/g, (full, n) => {
+    const mapped = figureMap[Number(n)];
+    return mapped === undefined ? '' : `[[FIG${mapped}]]`;
+  });
+
+  const patch = { stem: d.stem, figures: newFigures };
   if (d.type === 'mc') {
     fields.filter(f => f.dataset.role === 'choice').forEach(f => {
       const j = Number(f.dataset.index);
@@ -1342,6 +1388,7 @@ async function saveRow(i) {
         answer_source: d.answer_source,
         stem: d.stem,
         choices: d.choices || [],
+        figures: d.figures || [],
         number: d.number,
         type: d.type,
         knowledgePointId: d.knowledgePoint ? d.knowledgePoint.id : null,
