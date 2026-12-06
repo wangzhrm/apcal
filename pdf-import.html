@@ -109,6 +109,7 @@
   .modal.hidden { display: none; }
   .modal-box { background: #fff; border-radius: 8px; padding: 14px 16px; width: min(760px, 92vw); max-height: 88vh; overflow: auto; }
   .modal-box textarea { min-height: 140px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+  .modal-box textarea.code-option { min-height: 72px; }
   .modal-box label { display: block; margin: 7px 0 3px; font-weight: 600; font-size: 12px; }
 </style>
 </head>
@@ -187,12 +188,12 @@
   </section>
 </main>
 
-<!-- 源码编辑弹窗 -->
+<!-- 源码编辑弹窗：题干 + 选项（选择题）/ 答案（自由题）一起显示 -->
 <div id="codeModal" class="modal hidden" onclick="if(event.target===this) closeCodeModal()">
-  <div class="modal-box">
+  <div class="modal-box" style="width:min(900px,94vw)">
     <div class="row"><b id="codeModalTitle">编辑源码</b><button class="ghost" style="margin-left:auto" onclick="closeCodeModal()">关闭</button></div>
-    <label id="codeModalHint">支持 LaTeX</label>
-    <textarea id="codeModalText" spellcheck="false"></textarea>
+    <label id="codeModalHint">支持 $LaTeX$ / $$…$$。修改后点「保存」写回题库。</label>
+    <div id="codeModalFields"></div>
     <div class="row" style="margin-top:12px">
       <button class="primary" onclick="saveCodeModal()">保存</button>
       <span id="codeModalMsg" style="font-size:13px;color:#c33"></span>
@@ -843,34 +844,70 @@ async function copyCode(m, i, kind) {
 }
 
 let codeCtx = null;
+// 弹窗一次显示题干源码 + 所有选项源码（选择题）或答案源码（自由题）
 function openCodeModal(m, i, kind) {
-  codeCtx = { m, i, kind };
-  const isAnswer = kind === 'answer';
-  $('#codeModalTitle').textContent = isAnswer ? '编辑答案源码' : '编辑题干源码';
-  $('#codeModalHint').textContent = isAnswer
-    ? '自由题答案源码，支持 $LaTeX$ / $$…$$。选择题答案请直接点选项修改。'
-    : '题干源码，支持 $LaTeX$ / $$…$$。';
-  $('#codeModalText').value = sourceOf(m, i, kind);
+  const d = STORE[m][i];
+  codeCtx = { m, i, kind, mc: d.type === 'mc' };
+  $('#codeModalTitle').textContent = d.type === 'mc' ? '编辑题目与选项源码' : '编辑题目与答案源码';
+  $('#codeModalHint').textContent = '支持 $LaTeX$ / $$…$$；修改后点「保存」，题库中的改动会直接写回数据库。';
+  const fields = [`<label for="codeStem">题干源码</label><textarea id="codeStem" class="code-field" data-role="stem" spellcheck="false">${esc(d.stem || '')}</textarea>`];
+  if (d.type === 'mc') {
+    (d.choices || []).forEach((c, j) => {
+      const label = c.label || String.fromCharCode(65 + j);
+      fields.push(`<label for="codeChoice${j}">${esc(label)} 选项源码</label>` +
+        `<textarea id="codeChoice${j}" class="code-field code-option" data-role="choice" data-index="${j}" spellcheck="false">${esc(c.text || '')}</textarea>`);
+    });
+  } else {
+    fields.push(`<label for="codeAnswer">答案源码</label><textarea id="codeAnswer" class="code-field" data-role="answer" spellcheck="false">${esc(d.answer_text || '')}</textarea>`);
+  }
+  $('#codeModalFields').innerHTML = fields.join('');
   $('#codeModalMsg').textContent = '';
   $('#codeModal').classList.remove('hidden');
-  $('#codeModalText').focus();
+  const focusEl = kind === 'answer' && !codeCtx.mc ? $('#codeAnswer') : $('#codeStem');
+  if (focusEl) focusEl.focus();
 }
 
 function closeCodeModal() {
   $('#codeModal').classList.add('hidden');
+  $('#codeModalFields').innerHTML = '';
   codeCtx = null;
 }
 
-function saveCodeModal() {
+async function saveCodeModal() {
   if (!codeCtx) return;
-  const { m, i, kind } = codeCtx;
-  const value = $('#codeModalText').value;
-  if (kind === 'answer') {
-    const d = STORE[m][i];
-    if (d.type !== 'mc') edit(m, i, 'answer_text', value);
-    else $('#codeModalMsg').textContent = '选择题答案请直接点选项修改';
+  const { m, i } = codeCtx;
+  const d = STORE[m][i];
+  const fields = Array.from($('#codeModalFields').querySelectorAll('textarea.code-field'));
+  const stemEl = fields.find(f => f.dataset.role === 'stem');
+  if (stemEl) d.stem = stemEl.value;
+
+  const patch = { stem: d.stem };
+  if (d.type === 'mc') {
+    fields.filter(f => f.dataset.role === 'choice').forEach(f => {
+      const j = Number(f.dataset.index);
+      if (d.choices && d.choices[j]) d.choices[j].text = f.value;
+    });
+    patch.choices = d.choices || [];
   } else {
-    edit(m, i, 'stem', value);
+    const ansEl = fields.find(f => f.dataset.role === 'answer');
+    if (ansEl) {
+      if (ansEl.value !== (d.answer_text || '')) d.answer_source = 'manual';
+      d.answer_text = ansEl.value;
+    }
+    patch.answer_text = d.answer_text;
+    patch.answer_source = d.answer_source;
+  }
+
+  if (m === 'lib' && d.id) {
+    try {
+      await call('updateQuestion', { id: d.id, patch });
+      setStatus('源码已保存 · ' + new Date().toLocaleTimeString('zh-CN'));
+    } catch (e) {
+      $('#codeModalMsg').textContent = '保存失败：' + e.message;
+      return;
+    }
+  } else if (m === 'draft') {
+    log('题目源码已更新');
   }
   closeCodeModal();
   renderList(m);
@@ -1304,6 +1341,7 @@ async function saveRow(i) {
         answer_text: d.answer_text,
         answer_source: d.answer_source,
         stem: d.stem,
+        choices: d.choices || [],
         number: d.number,
         type: d.type,
         knowledgePointId: d.knowledgePoint ? d.knowledgePoint.id : null,
