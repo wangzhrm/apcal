@@ -3,6 +3,9 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+<meta http-equiv="Pragma" content="no-cache" />
+<meta http-equiv="Expires" content="0" />
 <title>AP Calculus 题库</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
 <style>
@@ -119,11 +122,9 @@
 
 <header>
   <b>AP Calculus 题库</b>
-  <button id="tabImport" class="on" onclick="showTab('import')">导入 PDF</button>
-  <button id="tabLib" onclick="showTab('lib')">题库</button>
   <nav>
-    <a href="pdf-import.html">导入 PDF</a>
-    <a href="pdf-import.html?tab=lib">题库</a>
+    <a href="pdf-import.html" onclick="showTab('import'); return false;">导入 PDF</a>
+    <a href="pdf-import.html?tab=lib" onclick="showTab('lib'); return false;">题库</a>
     <a href="exam-manage.html">学生与组卷</a>
     <a href="exam-review.html">阅卷与分析</a>
     <a href="javascript:void(0)" onclick="openKpTree()">知识点</a>
@@ -580,8 +581,9 @@ $('#chapterSel').addEventListener('change', e => fillSectionSelect($('#sectionSe
 function showTab(t) {
   $('#import').classList.toggle('hidden', t !== 'import');
   $('#lib').classList.toggle('hidden', t !== 'lib');
-  $('#tabImport').classList.toggle('on', t === 'import');
-  $('#tabLib').classList.toggle('on', t === 'lib');
+  const ti = $('#tabImport'), tl = $('#tabLib');
+  if (ti) ti.classList.toggle('on', t === 'import');
+  if (tl) tl.classList.toggle('on', t === 'lib');
   $('#answerToggle').classList.toggle('hidden', t !== 'lib');
 }
 function toggleAnswers() {
