@@ -97,7 +97,7 @@ function renderPaper(data) {
       if (q.type === 'mc') {
         extra = `<div class="answer-note">正确答案：${correct ? esc(correct) : (q.answerMc ? esc(q.answerMc) : '—')}</div>`;
       } else {
-        extra = `<div class="answer-box"><b>参考答案：</b><div class="rendered">${q.answerText ? displayWithFigures(q.answerText, q.figures || []) : '<span class="muted">（暂无参考答案）</span>'}</div></div>`;
+        extra = `<div class="answer-box"><b>参考答案：</b><div class="rendered">${q.answerText ? displayWithFigures(q.answerText, q.answerFigures || []) : '<span class="muted">（暂无参考答案）</span>'}</div></div>`;
       }
     } else if (q.type === 'frq') {
       extra = '<div class="write-area" aria-label="答题区域"></div>';
