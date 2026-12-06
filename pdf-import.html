@@ -772,8 +772,7 @@ function cardHtml(m, i) {
     </span>`;
 
   const choicesHtml = d.type === 'mc'
-    ? `<div class="row choice-label"><b>选项</b>${selfCheck ? '<span class="ans-hint">点选项可自检，不会改动题库答案</span>' : ''}</div>
-       <div class="choice-area mc-options">${d.choices.map(c => `
+    ? `<div class="choice-area mc-options">${d.choices.map(c => `
         <label class="choice">
           <input type="radio" name="ans-${id}" ${!selfCheck && d.answer_mc === c.label ? 'checked' : ''}
                  onchange="chooseAnswer('${m}', ${i}, '${c.label}')">
