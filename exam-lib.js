@@ -109,7 +109,8 @@ function renderMath(el) {
 // 把裸 LaTeX 命令包成 $...$；已有 $...$ / $$...$$ / \[...\] / \(...\) 的原样保留
 function wrapBareLatex(text) {
   if (!text) return '';
-  let s = String(text);
+  // 修正 AI 识别常把 \lim\limits 误写成 \limlimits（KaTeX 不认识会红字原样显示）
+  let s = String(text).replace(/\\limlimits/g, '\\lim\\limits');
   const holds = [];
   const hold = m => { holds.push(m); return `\u0000${holds.length - 1}\u0000`; };
   // 1) 已有数学定界符块先保护，长定界符在前。\[...\] 里的 \frac/\left 等不能再被拆成 inline math
