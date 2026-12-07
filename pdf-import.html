@@ -1209,7 +1209,7 @@ function renderSourceList() {
     <div class="row" style="border-bottom:1px solid var(--line);padding:6px 0">
       <input type="text" value="${esc(s.name)}" data-src-id="${esc(s.id)}" class="src-name" style="flex:1">
       <button class="small" onclick="renameSource('${esc(s.id)}')">保存</button>
-      <button class="small" onclick="deleteSource('${esc(s.id)}','${esc(s.name).replace(/'/g, "\\'")}')">删除</button>
+      <button class="small" onclick="deleteSource('${esc(s.id)}')">删除</button>
     </div>`).join('');
 }
 
@@ -1235,7 +1235,8 @@ async function renameSource(id) {
   } catch (e) { $('#sourceMsg').textContent = e.message; }
 }
 
-async function deleteSource(id, name) {
+async function deleteSource(id) {
+  const name = (SOURCES.find(s => s.id === id) || {}).name || '';
   if (!confirm(`确定删除来源「${name}」吗？归入该来源的题目会变为未指定来源。`)) return;
   try {
     await call('sources', { action: 'remove', id });
