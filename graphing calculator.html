@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AP Calculus BC — Graphing Calculator Practice Bank</title>
+<style>
+:root{
+  --bg:#f5f7fb;--panel:#fff;--ink:#172033;--muted:#64748b;--line:#e2e8f0;
+  --accent:#3157c8;--accent-soft:#eaf0ff;--green:#16794b;--shadow:0 8px 28px rgba(22,34,60,.07);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:82px}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif}
+a{color:var(--accent)}
+header{background:linear-gradient(125deg,#172b62,#3157c8);color:#fff;padding:34px 22px 28px}
+.header-inner{max-width:1400px;margin:auto}
+.eyebrow{text-transform:uppercase;letter-spacing:.13em;font-size:.75rem;font-weight:750;opacity:.8}
+h1{font-size:clamp(1.8rem,4vw,2.7rem);line-height:1.15;margin:8px 0 10px}
+header p{max-width:850px;color:#e5ebff;margin:0}
+.toolbar{position:sticky;top:0;z-index:20;background:rgba(255,255,255,.96);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.toolbar-inner{max-width:1400px;margin:auto;padding:10px 18px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.search{flex:1 1 260px;min-width:190px;padding:10px 13px;border:1px solid var(--line);border-radius:10px;font:inherit;background:#fff}
+.btn{border:1px solid var(--line);background:#fff;border-radius:9px;padding:9px 12px;font:inherit;cursor:pointer;color:var(--ink)}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+.layout{max-width:1400px;margin:24px auto;padding:0 18px;display:grid;grid-template-columns:270px minmax(0,1fr);gap:24px;align-items:start}
+nav{position:sticky;top:76px;max-height:calc(100vh - 94px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;box-shadow:var(--shadow)}
+nav h2{font-size:.9rem;margin:0 0 10px}
+nav a{display:block;text-decoration:none;color:#475569;padding:7px 9px;border-radius:8px;font-size:.9rem}
+nav a:hover,nav a.active{background:var(--accent-soft);color:var(--accent);font-weight:700}
+nav .count{float:right;color:#94a3b8;font-size:.78rem}
+main{min-width:0}
+.intro,.chapter{background:var(--panel);border:1px solid var(--line);border-radius:15px;box-shadow:var(--shadow);margin-bottom:20px}
+.intro{padding:22px 24px}
+.intro h2{margin:0 0 8px;font-size:1.25rem}
+.intro p{margin:7px 0;color:#475569}
+.callout{background:#f0f5ff;border-left:4px solid var(--accent);padding:12px 15px;border-radius:7px;margin-top:14px}
+.chapter{scroll-margin-top:82px;overflow:hidden}
+.chapter-head{padding:19px 22px;background:#fbfcff;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:15px;align-items:center}
+.chapter-head h2{font-size:1.25rem;margin:0}
+.chapter-head p{margin:3px 0 0;color:var(--muted);font-size:.88rem}
+.pill{white-space:nowrap;background:var(--accent-soft);color:var(--accent);border-radius:99px;padding:4px 10px;font-size:.75rem;font-weight:750}
+.questions{padding:4px 20px 18px}
+.question{padding:17px 2px;border-bottom:1px solid var(--line)}
+.question:last-child{border-bottom:0}
+.q-title{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:7px}
+.q-number{font-size:.78rem;font-weight:800;color:var(--accent);background:var(--accent-soft);border-radius:6px;padding:2px 7px}
+.q-title h3{font-size:1.02rem;margin:0}
+.question p{margin:7px 0}
+.question ol{margin:7px 0 4px;padding-left:25px}
+.question li{padding-left:3px;margin:3px 0}
+.math{font-family:Georgia,"Times New Roman",serif;font-size:1.04rem;letter-spacing:.01em;background:#f8fafc;border:1px solid #edf0f5;border-radius:7px;padding:9px 12px;display:inline-block;margin:5px 0;max-width:100%;overflow-wrap:anywhere}
+table{border-collapse:collapse;margin:9px 0;width:auto;max-width:100%;font-size:.92rem}
+th,td{border:1px solid var(--line);padding:6px 10px;text-align:center}
+th{background:#f8fafc}
+.hidden{display:none!important}
+.empty{padding:30px;text-align:center;color:var(--muted);display:none}
+footer{max-width:1400px;margin:0 auto;padding:0 18px 35px;color:var(--muted);font-size:.85rem}
+.toplink{float:right;text-decoration:none;font-size:.82rem}
+@media(max-width:850px){
+ .layout{grid-template-columns:1fr}
+ nav{position:relative;top:auto;max-height:none}
+ nav .navlinks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px}
+}
+@media(max-width:520px){
+ header{padding:26px 17px}
+ .layout{padding:0 11px;margin:14px auto}
+ .toolbar-inner{padding:8px 11px}
+ .chapter-head{padding:16px}
+ .questions{padding:2px 15px 12px}
+ .intro{padding:18px}
+ nav .navlinks{grid-template-columns:1fr}
+ .pill{font-size:.7rem}
+}
+@media print{
+ body{background:#fff}
+ header{background:#fff;color:#111;padding:10px 0}
+ header p{color:#333}
+ .toolbar,nav,.toplink,.btn{display:none!important}
+ .layout{display:block;margin:0;padding:0}
+ .intro,.chapter{box-shadow:none;break-inside:avoid;border:1px solid #bbb}
+ .chapter{break-before:auto}
+ .question{break-inside:avoid}
+ .hidden{display:block!important}
+}
+</style>
+</head>
+<body>
+<header id="top">
+ <div class="header-inner">
+  <div class="eyebrow">Desmos • Numerical methods • AP exam preparation</div>
+  <h1>AP Calculus BC — Graphing Calculator Practice Bank</h1>
+  <p>A chapter-by-chapter collection of 55 practice questions based on the ten chapters in your textbook outline. Use Desmos to investigate, then support your results with calculus and clear mathematical reasoning.</p>
+ </div>
+</header>
+<div class="toolbar">
+ <div class="toolbar-inner">
+  <input id="search" class="search" type="search" placeholder="Search questions, topics or formulas…" aria-label="Search questions">
+  <button class="btn" id="expandAll">Expand all chapters</button>
+  <button class="btn" id="collapseAll">Collapse all chapters</button>
+  <button class="btn" onclick="window.print()">Print / Save PDF</button>
+ </div>
+</div>
+<div class="layout">
+ <nav aria-label="Chapter navigation">
+  <h2>Navigate chapters</h2>
+  <div class="navlinks" id="navlinks">
+   <a href="#chapter-0">Chapter 0 · Precalculus <span class="count">4</span></a>
+   <a href="#chapter-1">Chapter 1 · Limits <span class="count">5</span></a>
+   <a href="#chapter-2">Chapter 2 · Differentiation <span class="count">6</span></a>
+   <a href="#chapter-3">Chapter 3 · Applications of differentiation <span class="count">6</span></a>
+   <a href="#chapter-4">Chapter 4 · Integration <span class="count">6</span></a>
+   <a href="#chapter-5">Chapter 5 · Differential equations <span class="count">4</span></a>
+   <a href="#chapter-6">Chapter 6 · Applications of integrals <span class="count">5</span></a>
+   <a href="#chapter-7">Chapter 7 · Integration techniques <span class="count">5</span></a>
+   <a href="#chapter-8">Chapter 8 · Infinite series <span class="count">5</span></a>
+   <a href="#chapter-9">Chapter 9 · Parametric, polar & vectors <span class="count">9</span></a>
+  </div>
+ </nav>
+ <main>
+  <section class="intro">
+   <h2>How to use this question bank</h2>
+   <p><strong>Stage 1 — Calculator investigation:</strong> graph functions, use tables, locate zeros and intersections, estimate derivatives and evaluate definite integrals.</p>
+   <p><strong>Stage 2 — Analytical verification:</strong> solve using calculus and compare your result with the numerical output.</p>
+   <p><strong>Stage 3 — AP-style presentation:</strong> state the setup, numerical result, appropriate precision and mathematical justification.</p>
+   <div class="callout"><strong>Important:</strong> This is a broad calculator-supported practice bank, not a collection of 55 questions that are all guaranteed to appear as calculator-required AP exam questions. Some topics—especially rigorous limits, convergence proofs and integration techniques—must still be justified analytically. For the current exam format and calculator rules, consult the College Board's official AP Calculus BC materials.</div>
+  </section>
+
+  <div id="chapters">
+   <section class="chapter" id="chapter-0" data-chapter>
+    <div class="chapter-head"><div><h2>Chapter 0 — Precalculus</h2><p>Function analysis and graphing</p></div><span class="pill">4 questions</span></div>
+    <div class="questions">
+     <article class="question"><div class="q-title"><span class="q-number">Q1</span><h3>Rational functions and asymptotes</h3></div>
+      <p>Consider the function:</p><div class="math">f(x) = (x² − 4) / (x² − x − 2)</div>
+      <ol><li>Graph the function.</li><li>Identify all vertical asymptotes and removable discontinuities.</li><li>Find the horizontal asymptote.</li><li>Determine the intervals on which the function is positive and negative.</li><li>Explain why the graph has a hole at one particular point.</li></ol>
+     </article>
+     <article class="question"><div class="q-title"><span class="q-number">Q2</span><h3>Intersections of functions</h3></div>
+      <p>Consider <span class="math">f(x) = e⁻ˣ</span> and <span class="math">g(x) = x² − 1</span>.</p>
+      <ol><li>Find all intersection points in [−2, 3].</li><li>Determine which function is greater on each interval.</li><li>Estimate the area enclosed by the two curves, if they enclose a bounded region.</li><li>Find the coordinates of the intersection points to three decimal places.</li></ol>
+     </article>
+     <article class="question"><div class="q-title"><span class="q-number">Q3</span><h3>Trigonometric functions</h3></div>
+      <p>Consider <span class="math">f(x) = 2 sin x + cos(2x)</span>, for x ∈ [0, 2π].</p>
+      <ol><li>Find all zeros.</li><li>Find all local maxima and minima.</li><li>Identify the intervals of increase and decrease.</li><li>Determine the maximum and minimum values.</li><li>Find the intersections with y = 1.</li></ol>
+     </article>
+     <article class="question"><div class="q-title"><span class="q-number">Q4</span><h3>Piecewise functions</h3></div>
+      <p>Consider:</p><div class="math">f(x) = x² − 2x, if x &lt; 1; &nbsp; f(x) = a ln x + b, if x ≥ 1.</div>
+      <ol><li>Determine a and b so that the function is continuous and differentiable at x = 1.</li><li>Graph the resulting function.</li><li>Use a numerical table to verify continuity and differentiability near x = 1.</li><li>Explain why graphical evidence alone cannot establish differentiability.</li></ol>
+     </article>
+    </div>
+   </section>
+
+   <section class="chapter" id="chapter-1" data-chapter>
+    <div class="chapter-head"><div><h2>Chapter 1 — Limits and Properties</h2><p>Numerical limits and continuity</p></div><span class="pill">5 questions</span></div>
+    <div class="questions">
+     <article class="question"><div class="q-title"><span class="q-number">Q5</span><h3>Indeterminate limits</h3></div>
+      <div class="math">lim (x→0) [(eˣ − 1 − x) / x²]</div>
+      <ol><li>Construct a table using values approaching zero from both sides.</li><li>Estimate the limit.</li><li>Compare your estimate with the result obtained using L'Hôpital's rule.</li><li>Explain why direct substitution is insufficient.</li></ol>
+     </article>
+     <article class="question"><div class="q-title"><span class="q-number">Q6</span><h3>Trigonometric limits</h3></div>
+      <div class="math">lim (x→0) [sin(3x) / tan(2x)]</div>
+      <ol><li>Graph the expression near zero.</li><li>Construct a numerical table.</li><li>Estimate the limit.</li><li>Explain the result analytically.</li></ol>
+     </article>
+     <article class="question"><div class="q-title"><span class="q-number">Q7</span><h3>Oscillating functions</h3></div>
+      <div class="math">f(x) = x sin(1/x)</div>
+      <ol><li>Graph the function near x = 0.</li><li>Investigate whether the function approaches a limiting value.</li><li>Construct a numerical table for increasingly small positive and negative values of x.</li><li>Explain why the oscillations do not prevent the limit from existing.</li></ol>
+     </article>
+     <article class="question"><div class="q-title"><span class="q-number">Q8</span><h3>Continuity and removable discontinuities</h3></div>
+      <div class="math">f(x) = (x² − 1) / (x − 1)</div>
+      <ol><li>Graph the function.</li><li>Identify the discontinuity.</li><li>Determine the limit as x → 1.</li><li>Find a value that could be assigned to f(1) to make the function continuous.</li><li>Explain the distinction between the actual function value and its limiting value.</li></ol>
+     </article>
+     <article class="question"><div class="q-title"><span class="q-number">Q9</span><h3>The Intermediate Value Theorem</h3></div>
+      <div class="math">f(x) = x³ − 3x + 1</div>
+      <ol><li>Graph the function on [−3, 3].</li><li>Identify intervals containing roots.</li><li>Estimate all roots to three decimal places.</li><li>Use the Intermediate Value Theorem to justify the existence of at least one root in each identified interval.</li><li>Explain why the graph alone does not prove that you have found every root.</li></ol>
+     </article>
+    </div>
+   </section>
+
+   <section class="chapter" id="chapter-2" data-chapter>
+    <div class="chapter-head"><div><h2>Chapter 2 — Differentiation</h2><p>Numerical differentiation and tangent lines</p></div><span class="pill">6 questions</span></div>
+    <div class="questions">
+     <article class="question"><div class="q-title"><span class="q-number">Q10</span><h3>Numerical derivative</h3></div>
+      <div class="math">f(x) = x²e⁻⁰·²ˣ</div>
+      <ol><li>Estimate f′(2), f′(4) and f′(6).</li><li>Compare the numerical derivatives with the analytical derivatives.</li><li>Identify the point at which the derivative changes sign.</li><li>Determine whether this point is a local maximum or minimum.</li></ol>
+     </article>
+     <article class="question"><div class="q-title"><span class="q-number">Q11</span><h3>Tangent lines</h3></div>
+      <div class="math">f(x) = ln(x² + 1)</div>
+      <ol><li>Find the tangent line at x = 1.</li><li>Find the tangent line at x = 2.</li><li>Graph both tangent lines alongside the original function.</li><li>Determine which tangent line provides a better approximation of the function near its point of tangency.</li><li>Estimate the error when using the tangent line at x = 1 to approximate f(1.2).</li></ol>
+     </article>
+     <article class="question"><div class="q-title"><span class="q-number">Q12</span><h3>Finding critical points numerically</h3></div>
+      <div class="math">f(x) = x⁴ − 4x³ + 2x² + 1</div>
+      <p>On the interval [−1, 4]:</p>
+      <ol><li>Graph f(x).</li><li>Identify all critical points.</li><li>Use numerical differentiation to find the corresponding x-coordinates.</li><li>Classify each critical point.</li><li>Determine the absolute maximum and minimum on the interval.</li></ol>
+     </article>
+     <article class="question"><div class="q-title"><span class="q-number">Q13</span><h3>Comparing derivatives</h3></div>
+      <p>Consider <span class="math">f(x) = sin x</span> and <span class="math">g(x) = cos x</span> on [0, 2π].</p>
+      <ol><li>Find all points where f′(x) = g′(x).</li><li>Find all points where f′(x) = 0.</li><li>Graph the derivatives.</li><li>Interpret the intersection points geometrically.</li></ol>
+     </article>
+     <article class="question"><div class="q-title"><span class="q-number">Q14</span><h3>Mean Value Theorem</h3></div>
+      <div class="math">f(x) = x³ − 3x² + 2x + 1, on [0, 3]</div>
+      <ol><li>Calculate the average rate of change.</li><li>Find all values of c satisfying f′(c) = [f(3) − f(0)] / 3.</li><li>Use Desmos to identify the relevant intersection points.</li><li>Explain the geometric meaning of the Mean Value Theorem.</li></ol>
+     </article>
+     <article class="question"><div class="q-title"><span class="q-number">Q15</span><h3>Higher-order derivatives</h3></div>
+      <div class="math">f(x) = e⁻ˣ sin(2x)</div>
+      <p>On [0, 6]:</p>
+      <ol><li>Graph f(x), f′(x) and f″(x).</li><li>Estimate the zeros of the first derivative.</li><li>Identify the local maxima and minima.</li><li>Estimate the inflection points.</li><li>Investigate the relationship between the signs of f′ and f″.</li></ol>
+     </article>
+    </div>
+   </section>
+
+   <section class="chapter" id="chapter-3" data-chapter>
+    <div class="chapter-head"><div><h2>Chapter 3 — Applications of Differentiation</h2><p>Optimization, related rates and motion</p></div><span class="pill">6 questions</span></div>
+    <div class="questions">
+     <article class="question"><div class="q-title"><span class="q-number">Q16</span><h3>Absolute extrema</h3></div>
+      <div class="math">f(x) = x³ − 6x² + 9x + 2, on [0, 5]</div>
+      <ol><li>Find all critical points.</li><li>Determine the function values at the critical points and endpoints.</li><li>Find the absolute maximum and minimum.</li><li>Explain why checking only critical points is insufficient.</li></ol>
+     </article>
+     <article class="question"><div class="q-title"><span class="q-number">Q17</span><h3>Optimization of a rectangle</h3></div>
+      <p>A rectangle is placed beneath the curve <span class="math">y = 12 − x²</span> and above the x-axis, with its upper vertices on the curve and its lower vertices on the x-axis. The rectangle is symmetric about the y-axis.</p>
+      <ol><li>Express its area as a function of x.</li><li>Graph the area function.</li><li>Find the dimensions that maximize the area.</li><li>Determine the maximum area.</li><li>Verify your result analytically.</li></ol>
+     </article>
+     <article class="question"><div class="q-title"><span class="q-number">Q18</span><h3>Optimization involving a cylinder</h3></div>
+      <p>A closed cylindrical container has a fixed volume of 500π cubic centimetres.</p>
+      <ol><li>Express the surface area in terms of the radius.</li><li>Graph the surface-area function.</li><li>Find the radius and height that minimize surface area.</li><li>Determine the minimum surface area.</li><li>Compare the numerical and analytical solutions.</li></ol>
+     </article>
+     <article class="question"><div class="q-title"><span class="q-number">Q19</span><h3>Related rates</h3></div>
+      <p>A circular oil spill is expanding at a rate of 20 m²/min.</p>
+      <ol><li>Express the radius as a function of time.</li><li>Find the rate of change of the radius when the area is 100 m².</li><li>Graph the radius against time.</li><li>Graph the rate of change of the radius against time.</li><li>Explain why the radius increases at a decreasing rate.</li></ol>
+     </article>
+     <article class="question"><div class="q-title"><span class="q-number">Q20</span><h3>Particle motion</h3></div>
+      <div class="math">s(t) = t³ − 6t² + 9t, for 0 ≤ t ≤ 5</div>
+      <ol><li>Graph its position.</li><li>Find the velocity and acceleration numerically.</li><li>Identify the intervals during which the particle moves forward and backward.</li><li>Determine when the particle changes direction.</li><li>Calculate its total distance travelled.</li><li>Find its displacement.</li></ol>
+     </article>
+     <article class="question"><div class="q-title"><span class="q-number">Q21</span><h3>Newton's method</h3></div>
+      <div class="math">x³ − x − 1 = 0</div>
+      <ol><li>Graph the function and estimate a root.</li><li>Use Newton's method starting with x₀ = 1.</li><li>Calculate the first four iterations.</li><li>Compare the results with Desmos' numerical root.</li><li>Investigate what happens if you choose a different initial estimate.</li></ol>
+     </article>
+    </div>
+   </section>
+
+   <section class="chapter" id="chapter-4" data-chapter>
+    <div class="chapter-head"><div><h2>Chapter 4 — Integration</h2><p>Numerical integration and approximation</p></div><span class="pill">6 questions</span></div>
+    <div class="questions">
+     <article class="question"><div class="q-title"><span class="q-number">Q22</span><h3>Definite integrals</h3></div>
+      <div class="math">∫₀⁵ e⁻⁰·²ˣ² dx</div>
+      <ol><li>Graph the integrand.</li><li>Calculate the definite integral numerically.</li><li>Approximate it using the trapezoidal rule with n = 5.</li><li>Approximate it using Simpson's rule with n = 10.</li><li>Compare the three results.</li></ol>
+     </article>
+     <article class="question"><div class="q-title"><span class="q-number">Q23</span><h3>Riemann sums</h3></div>
+      <div class="math">f(x) = x² + 2x + 1, on [0, 4]</div>
+      <ol><li>Calculate left Riemann sums for n = 4, 8, 16.</li><li>Calculate right Riemann sums for the same values of n.</li><li>Calculate midpoint sums.</li><li>Compare the approximations with the actual integral.</li><li>Explain which approximation is more accurate and why.</li></ol>
+     </article>
+     <article class="question"><div class="q-title"><span class="q-number">Q24</span><h3>Average value of a function</h3></div>
+      <div class="math">f(x) = e⁻ˣ cos x, on [0, 4]</div>
+      <ol><li>Calculate its average value.</li><li>Graph the function and its average-value horizontal line.</li><li>Find all intersections between the function and this horizontal line.</li><li>Explain why the average value is not necessarily equal to the value of the function at the midpoint.</li></ol>
+     </article>
+     <article class="question"><div class="q-title"><span class="q-number">Q25</span><h3>Accumulation functions</h3></div>
+      <div class="math">F(x) = ∫₀ˣ (t² − 4t + 3) dt, for x ∈ [0, 5]</div>
+      <ol><li>Graph F(x).</li><li>Find the maximum and minimum values.</li><li>Determine where F is increasing and decreasing.</li><li>Identify the inflection point.</li><li>Verify the relationship between F′(x) and the integrand.</li></ol>
+     </article>
+     <article class="question"><div class="q-title"><span class="q-number">Q26</span><h3>Numerical integration from data</h3></div>
+      <p>A particle's velocity is measured at the following times:</p>
+      <table><tr><th>t (seconds)</th><td>0</td><td>1</td><td>2</td><td>3</td><td>4</td><td>5</td></tr><tr><th>v(t) (m/s)</th><td>2</td><td>4</td><td>5</td><td>3</td><td>−1</td><td>−2</td></tr></table>
+      <ol><li>Estimate displacement using the trapezoidal rule.</li><li>Estimate total distance travelled.</li><li>Explain why displacement and total distance are different.</li><li>Estimate the time at which the particle changes direction, assuming linear interpolation between consecutive measurements.</li></ol>
+     </article>
+     <article class="question"><div class="q-title"><span class="q-number">Q27</span><h3>Comparing numerical methods</h3></div>
+      <div class="math">f(x) = √(1 + x³), on [0, 3]</div>
+      <ol><li>Estimate the integral using the trapezoidal rule with n = 6.</li><li>Repeat with n = 12.</li><li>Use Simpson's rule with n = 6.</li><li>Compare these approximations with the calculator's numerical integral.</li><li>Explain how the number of subintervals affects accuracy.</li></ol>
+     </article>
+    </div>
+   </section>
+
+   <section class="chapter" id="chapter-5" data-chapter>
+    <div class="chapter-head"><div><h2>Chapter 5 — Differential Equations</h2><p>Slope fields and numerical solutions</p></div><span class="pill">4 questions</span></div>
+    <div class="questions">
+     <article class="question"><div class="q-title"><span class="q-number">Q28</span><h3>Exponential growth</h3></div>
+      <div class="math">dy/dt = 0.3y, &nbsp; y(0) = 5</div>
+      <ol><li>Plot the slope field.</li><li>Graph the analytical solution.</li><li>Use Euler's method with step size h = 0.5.</li><li>Estimate y(4).</li><li>Compare the Euler approximation with the exact value.</li><li>Repeat with h = 0.1.</li></ol>
+     </article>
+     <article class="question"><div class="q-title"><span class="q-number">Q29</span><h3>Logistic growth</h3></div>
+      <div class="math">dy/dt = 0.4y(1 − y/100), &nbsp; y(0) = 10</div>
+      <ol><li>Plot the slope field.</li><li>Graph the numerical solution.</li><li>Identify the carrying capacity.</li><li>Estimate the time when the population reaches 50.</li><li>Find the point of maximum growth.</li><li>Explain the long-term behaviour of the solution.</li></ol>
+     </article>
+     <article class="question"><div class="q-title"><span class="q-number">Q30</span><h3>Differential equation with equilibrium solutions</h3></div>
+      <div class="math">dy/dt = y(y − 2)(4 − y)</div>
+      <ol><li>Identify all equilibrium solutions.</li><li>Plot the slope field.</li><li>Determine the stability of each equilibrium.</li><li>Predict the long-term behaviour for initial values y(0) = 1, 3, 5.</li><li>Verify your predictions using numerical solution curves.</li></ol>
+     </article>
+     <article class="question"><div class="q-title"><span class="q-number">Q31</span><h3>Euler's method</h3></div>
+      <div class="math">dy/dx = x + y, &nbsp; y(0) = 1</div>
+      <ol><li>Use Euler's method with h = 0.5 to approximate y(2).</li><li>Repeat with h = 0.25.</li><li>Repeat with h = 0.1.</li><li>Graph the numerical approximations.</li><li>Compare them with the analytical solution.</li><li>Investigate how the step size affects the error.</li></ol>
+     </article>
+    </div>
+   </section>
+
+   <section class="chapter" id="chapter-6" data-chapter>
+    <div class="chapter-head"><div><h2>Chapter 6 — Applications of Integrals</h2><p>Area, volume and arc length</p></div><span class="pill">5 questions</span></div>
+    <div class="questions">
+     <article class="question"><div class="q-title"><span class="q-number">Q32</span><h3>Area between two curves</h3></div>
+      <div class="math">f(x) = x², &nbsp; g(x) = 2x + 3</div>
+      <ol><li>Find all intersections.</li><li>Determine which function is above the other.</li><li>Calculate the enclosed area.</li><li>Verify the result using numerical integration.</li><li>Graph the enclosed region.</li></ol>
+     </article>
+     <article class="question"><div class="q-title"><span class="q-number">Q33</span><h3>Area involving trigonometric functions</h3></div>
+      <div class="math">f(x) = sin x, &nbsp; g(x) = cos x, on [0, π/2]</div>
+      <ol><li>Find their intersection.</li><li>Identify which curve is above the other on each interval.</li><li>Calculate the enclosed area.</li><li>Verify numerically.</li></ol>
+     </article>
+     <article class="question"><div class="q-title"><span class="q-number">Q34</span><h3>Volume of revolution</h3></div>
+      <p>The region bounded by <span class="math">y = x²</span> and <span class="math">y = 4</span> is rotated about the x-axis.</p>
+      <ol><li>Graph the bounded region.</li><li>Find its volume using the disk method.</li><li>Verify the result numerically.</li><li>Rotate the same region around the y-axis and calculate its volume using an appropriate method.</li><li>Compare the two results.</li></ol>
+     </article>
+     <article class="question"><div class="q-title"><span class="q-number">Q35</span><h3>Cross-sectional volumes</h3></div>
+      <p>A solid has a base bounded by <span class="math">y = x²</span> and <span class="math">y = 4</span>. Its cross-sections perpendicular to the x-axis are squares.</p>
+      <ol><li>Graph the base region.</li><li>Express the cross-sectional area as a function of x.</li><li>Calculate the volume.</li><li>Use numerical integration to verify your result.</li><li>Investigate how the volume changes if the cross-sections are semicircles instead.</li></ol>
+     </article>
+     <article class="question"><div class="q-title"><span class="q-number">Q36</span><h3>Arc length</h3></div>
+      <div class="math">y = x²/2, for 0 ≤ x ≤ 3</div>
+      <ol><li>Graph the curve.</li><li>Calculate its arc length numerically.</li><li>Compare the numerical result with an analytical evaluation.</li><li>Approximate the length using a sequence of straight-line segments.</li><li>Investigate how increasing the number of segments affects accuracy.</li></ol>
+     </article>
+    </div>
+   </section>
+
+   <section class="chapter" id="chapter-7" data-chapter>
+    <div class="chapter-head"><div><h2>Chapter 7 — Integration Techniques, L'Hôpital's Rule and Improper Integrals</h2><p>Numerical investigation of integrals and limits</p></div><span class="pill">5 questions</span></div>
+    <div class="questions">
+     <article class="question"><div class="q-title"><span class="q-number">Q37</span><h3>L'Hôpital's rule</h3></div>
+      <div class="math">lim (x→0) [(1 − cos x) / x²]</div>
+      <ol><li>Graph the expression near zero.</li><li>Construct a numerical table.</li><li>Estimate the limit.</li><li>Apply L'Hôpital's rule twice.</li><li>Compare the analytical and numerical results.</li></ol>
+     </article>
+     <article class="question"><div class="q-title"><span class="q-number">Q38</span><h3>Exponential indeterminate forms</h3></div>
+      <div class="math">lim (x→∞) [x³ / eˣ]</div>
+      <ol><li>Graph the function over increasingly large intervals.</li><li>Construct a table of values.</li><li>Estimate the limiting value.</li><li>Use L'Hôpital's rule to justify the result.</li><li>Investigate how quickly the function approaches its limit.</li></ol>
+     </article>
+     <article class="question"><div class="q-title"><span class="q-number">Q39</span><h3>Improper integrals</h3></div>
+      <div class="math">∫₁∞ 1/xᵖ dx</div>
+      <ol><li>Graph the integrand for p = 0.5, 1, 1.5, 2.</li><li>Calculate the integral over [1, b] for increasingly large b.</li><li>Identify which cases appear to converge.</li><li>Explain the mathematical condition for convergence.</li><li>Compare the numerical behaviour with the analytical result.</li></ol>
+     </article>
+     <article class="question"><div class="q-title"><span class="q-number">Q40</span><h3>Improper integral with an infinite discontinuity</h3></div>
+      <div class="math">∫₀¹ 1/√x dx</div>
+      <ol><li>Graph the integrand near zero.</li><li>Calculate the integral numerically over [ε, 1].</li><li>Let ε approach zero.</li><li>Investigate whether the integral converges.</li><li>Evaluate it analytically using an improper-integral limit.</li></ol>
+     </article>
+     <article class="question"><div class="q-title"><span class="q-number">Q41</span><h3>Comparing integration techniques</h3></div>
+      <div class="math">∫₀² xe⁻ˣ² dx</div>
+      <ol><li>Calculate the integral numerically.</li><li>Evaluate it using substitution.</li><li>Compare the results.</li><li>Investigate the effect of changing the upper limit from 2 to 5.</li><li>Explain why a numerical answer alone does not identify the integration technique.</li></ol>
+     </article>
+    </div>
+   </section>
+
+   <section class="chapter" id="chapter-8" data-chapter>
+    <div class="chapter-head"><div><h2>Chapter 8 — Infinite Series</h2><p>Sequence and series investigation</p></div><span class="pill">5 questions</span></div>
+    <div class="questions">
+     <article class="question"><div class="q-title"><span class="q-number">Q42</span><h3>Convergence of a sequence</h3></div>
+      <div class="math">aₙ = (3n² + 2n) / (5n² − 1)</div>
+      <ol><li>Plot the sequence using a table.</li><li>Investigate its behaviour as n increases.</li><li>Estimate its limiting value.</li><li>Compare your numerical estimate with the analytical limit.</li></ol>
+     </article>
+     <article class="question"><div class="q-title"><span class="q-number">Q43</span><h3>Geometric series</h3></div>
+      <div class="math">Sₙ = Σₖ₌₀ⁿ 0.7ᵏ</div>
+      <ol><li>Calculate the first 20 partial sums.</li><li>Graph Sₙ.</li><li>Estimate the limiting sum.</li><li>Compare the numerical result with the geometric-series formula.</li><li>Investigate what happens if the common ratio changes to 1.1.</li></ol>
+     </article>
+     <article class="question"><div class="q-title"><span class="q-number">Q44</span><h3>Harmonic series and p-series</h3></div>
+      <div class="math">Sₙ = Σₖ₌₁ⁿ 1/kᵖ</div>
+      <p>Investigate for p = 0.5, 1, 1.5 and 2.</p>
+      <ol><li>Graph the partial sums.</li><li>Compare their rates of growth.</li><li>Investigate which appear to approach finite limits.</li><li>Explain the mathematical criterion for convergence of a p-series.</li><li>Compare the numerical evidence with the analytical conclusion.</li></ol>
+     </article>
+     <article class="question"><div class="q-title"><span class="q-number">Q45</span><h3>Alternating series</h3></div>
+      <div class="math">Sₙ = Σₖ₌₁ⁿ (−1)ᵏ⁺¹/k</div>
+      <ol><li>Graph its partial sums.</li><li>Investigate the oscillating behaviour.</li><li>Estimate the limiting value.</li><li>Calculate the error after 10, 20 and 50 terms.</li><li>Compare the error with the alternating-series error bound.</li></ol>
+     </article>
+     <article class="question"><div class="q-title"><span class="q-number">Q46</span><h3>Taylor polynomials</h3></div>
+      <div class="math">f(x) = eˣ; &nbsp; Pₙ(x) = Σₖ₌₀ⁿ xᵏ/k!</div>
+      <ol><li>Graph P₁, P₂, P₃, P₅ and P₁₀ alongside eˣ.</li><li>Compare their accuracy on [−2, 2].</li><li>Determine the maximum absolute approximation error on this interval.</li><li>Investigate how the approximation changes on [−5, 5].</li><li>Explain how the degree of a Taylor polynomial affects accuracy.</li></ol>
+     </article>
+    </div>
+   </section>
+
+   <section class="chapter" id="chapter-9" data-chapter>
+    <div class="chapter-head"><div><h2>Chapter 9 — Parametric Equations, Polar Coordinates and Vectors</h2><p>Parametric motion and polar graphing</p></div><span class="pill">9 questions</span></div>
+    <div class="questions">
+     <article class="question"><div class="q-title"><span class="q-number">Q47</span><h3>Parametric motion</h3></div>
+      <div class="math">x(t) = t² − 2t, &nbsp; y(t) = t³ − 3t, for 0 ≤ t ≤ 4</div>
+      <ol><li>Plot the parametric curve.</li><li>Find the velocity components.</li><li>Find the acceleration components.</li><li>Calculate the speed at t = 2.</li><li>Identify horizontal and vertical tangent points.</li><li>Determine the total distance travelled numerically.</li></ol>
+     </article>
+     <article class="question"><div class="q-title"><span class="q-number">Q48</span><h3>Parametric curve and slope</h3></div>
+      <div class="math">x(t) = 2 cos t, &nbsp; y(t) = 3 sin t</div>
+      <ol><li>Graph the curve.</li><li>Identify the geometric shape.</li><li>Calculate dy/dx.</li><li>Find the horizontal and vertical tangents.</li><li>Calculate the area enclosed by the curve.</li><li>Investigate the speed of the moving particle.</li></ol>
+     </article>
+     <article class="question"><div class="q-title"><span class="q-number">Q49</span><h3>Polar graphing: rose curves</h3></div>
+      <div class="math">r = 3 cos(2θ)</div>
+      <ol><li>Graph the polar curve.</li><li>Identify its symmetry.</li><li>Determine the number of petals.</li><li>Find the maximum distance from the origin.</li><li>Calculate the area enclosed by the curve.</li></ol>
+     </article>
+     <article class="question"><div class="q-title"><span class="q-number">Q50</span><h3>Polar graphing: cardioids</h3></div>
+      <div class="math">r = 2 + 2 cos θ</div>
+      <ol><li>Graph the curve.</li><li>Identify its symmetry.</li><li>Find the maximum and minimum values of r.</li><li>Identify where the curve passes through the origin.</li><li>Calculate the area enclosed by the curve.</li></ol>
+     </article>
+     <article class="question"><div class="q-title"><span class="q-number">Q51</span><h3>Intersection of polar curves</h3></div>
+      <div class="math">r₁ = 2 sin θ, &nbsp; r₂ = 1</div>
+      <ol><li>Graph both curves.</li><li>Find their intersection points.</li><li>Determine the enclosed regions.</li><li>Calculate the area inside the circle r = 1 but outside the curve r = 2 sin θ.</li><li>Verify the result numerically.</li></ol>
+     </article>
+     <article class="question"><div class="q-title"><span class="q-number">Q52</span><h3>Polar area</h3></div>
+      <div class="math">r = 1 + sin θ</div>
+      <ol><li>Graph the cardioid.</li><li>Calculate its total enclosed area.</li><li>Calculate the area in the upper half-plane.</li><li>Investigate the area enclosed between θ = 0 and θ = π/2.</li><li>Compare numerical and analytical integration.</li></ol>
+     </article>
+     <article class="question"><div class="q-title"><span class="q-number">Q53</span><h3>Polar slope</h3></div>
+      <div class="math">r = 2 + 2 cos θ</div>
+      <ol><li>Find dr/dθ.</li><li>Determine dy/dx at θ = π/3.</li><li>Find the horizontal and vertical tangents.</li><li>Use Desmos to investigate the tangent directions.</li><li>Compare the numerical and analytical results.</li></ol>
+     </article>
+     <article class="question"><div class="q-title"><span class="q-number">Q54</span><h3>Vectors and motion</h3></div>
+      <div class="math">r(t) = ⟨2t, t² − 3t⟩</div>
+      <ol><li>Graph the trajectory.</li><li>Calculate the velocity and acceleration vectors.</li><li>Find the speed at t = 2.</li><li>Find the direction of motion at t = 2.</li><li>Investigate the point of minimum distance from the origin over 0 ≤ t ≤ 4.</li></ol>
+     </article>
+     <article class="question"><div class="q-title"><span class="q-number">Q55</span><h3>Parametric arc length</h3></div>
+      <div class="math">x(t) = t − sin t, &nbsp; y(t) = 1 − cos t, for 0 ≤ t ≤ 2π</div>
+      <ol><li>Graph the curve.</li><li>Calculate the velocity components.</li><li>Calculate the speed.</li><li>Determine the total arc length numerically.</li><li>Compare the result with an analytical integration.</li></ol>
+     </article>
+    </div>
+   </section>
+  </div>
+  <div class="empty" id="empty">No questions match your search. Try another keyword or question number.</div>
+ </main>
+</div>
+<footer>
+ <p>Practice resource for AP Calculus BC. Questions are intended for study and calculator exploration; check the current College Board course and exam description for the official scope, calculator policy and exam format.</p>
+ <p><a href="https://apcentral.collegeboard.org/courses/ap-calculus-bc" target="_blank" rel="noopener">Official AP Calculus BC course information</a> · <a href="https://www.desmos.com/calculator" target="_blank" rel="noopener">Desmos Graphing Calculator</a> · <a href="#top">Back to top ↑</a></p>
+</footer>
+<script>
+const chapters=[...document.querySelectorAll('[data-chapter]')];
+const navLinks=[...document.querySelectorAll('#navlinks a')];
+const search=document.getElementById('search');
+function setChapterOpen(section,open){
+  const questions=section.querySelector('.questions');
+  if(questions) questions.classList.toggle('hidden',!open);
+}
+document.getElementById('expandAll').addEventListener('click',()=>chapters.forEach(c=>setChapterOpen(c,true)));
+document.getElementById('collapseAll').addEventListener('click',()=>chapters.forEach(c=>setChapterOpen(c,false)));
+search.addEventListener('input',()=>{
+ const term=search.value.trim().toLowerCase();
+ let visible=0;
+ chapters.forEach(section=>{
+  let chapterMatches=section.textContent.toLowerCase().includes(term);
+  let qs=[...section.querySelectorAll('.question')];
+  let count=0;
+  qs.forEach(q=>{
+   const match=!term||q.textContent.toLowerCase().includes(term);
+   q.classList.toggle('hidden',!match);
+   if(match){count++;visible++;}
+  });
+  section.classList.toggle('hidden',!!term&&count===0);
+  if(term&&count>0){setChapterOpen(section,true);}
+  else if(!term){qs.forEach(q=>q.classList.remove('hidden'));}
+ });
+ document.getElementById('empty').style.display=visible?'none':'block';
+});
+const observer=new IntersectionObserver(entries=>{
+ entries.forEach(entry=>{
+  if(entry.isIntersecting){
+   navLinks.forEach(a=>a.classList.toggle('active',a.getAttribute('href')==='#'+entry.target.id));
+  }
+ });
+},{rootMargin:'-18% 0px -72% 0px'});
+chapters.forEach(c=>observer.observe(c));
+navLinks.forEach(a=>a.addEventListener('click',()=>{
+ const target=document.querySelector(a.getAttribute('href'));
+ if(target)setChapterOpen(target,true);
+}));
+</script>
+</body>
+</html>
