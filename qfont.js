@@ -34,6 +34,7 @@
     '#reviewDraft .card .choice,' +
     '#poolBox .rendered,' +
     '#poolBox .choice,' +
+    '#previewList .rendered,' +
     '#detailBox .rendered{font-size:var(--qfont)}' +
     'header nav a.qfont-btn{font-weight:700;min-width:20px;text-align:center;cursor:pointer}';
   var st = document.createElement('style');
