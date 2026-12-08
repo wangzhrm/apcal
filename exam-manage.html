@@ -9,11 +9,22 @@
 <title>AP Calculus · 学生与组卷管理</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
 <link rel="stylesheet" href="exam-style.css?v=20261206d">
+<style>
+  /* 组卷预览弹窗 */
+  .pv-wrap { max-width: 940px; }
+  .pv-stat { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+  .pv-sec { margin-top: 10px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .pv-sec > b { display: block; background: #f4f7fb; padding: 6px 9px; font-size: 12px; }
+  .pv-row { border-top: 1px solid var(--line); padding: 7px 9px; }
+  .pv-row:first-of-type { border-top: none; }
+  .pv-row .rendered { margin-top: 4px; }
+  .pv-tool { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border-top: 1px solid var(--line); padding-top: 8px; margin-top: 10px; }
+</style>
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
 <script src="https://static.cloudbase.net/cloudbase-js-sdk/3.11.2/cloudbase.full.js"></script>
 <script src="admin-gate.js"></script>
-<script src="qfont.js?v=20261207a"></script>
+<script src="qfont.js?v=20261209a"></script>
 <script src="exam-lib.js?v=20261207b"></script>
 </head>
 <body>
@@ -104,6 +115,7 @@
       </div>
       <div class="row" style="margin-top:10px">
         <input type="text" id="paperTitle" placeholder="试卷标题（留空自动生成）" style="flex:1">
+        <button class="small hidden" id="previewBtn" onclick="openPreview()">预览已选题目</button>
         <button class="primary" onclick="generate()">生成试卷并获取链接</button>
       </div>
       <div id="genResult" class="hidden">
@@ -149,9 +161,26 @@
     </div>
   </section>
 </main>
+<!-- 组卷预览弹窗 -->
+<div id="previewModal" class="modal hidden" onclick="if(event.target===this) closePreview()">
+  <div class="box pv-wrap">
+    <div class="row"><b>试卷预览</b><span id="previewSummary" class="badge"></span><button class="small" style="margin-left:auto" onclick="closePreview()">关闭</button></div>
+    <div id="previewStat" class="pv-stat"></div>
+    <div id="previewList"></div>
+    <div class="pv-tool">
+      <label class="chk"><input type="checkbox" id="pvAll" checked onchange="pvToggleAll(this.checked)"> 全选</label>
+      <button class="small danger" onclick="pvRemoveUnchecked()">移除取消勾选的题目</button>
+      <span class="muted small">取消勾选后点上面的按钮可一次移除多题；每题右侧也可单独移除</span>
+    </div>
+  </div>
+</div>
 <div id="toast" class="toast hidden"></div>
 <script>
 let outline = [], students = [], pool = [], stats = {}, editingId = null, selected = new Set();
+// selected 只存 id；selectedQuestions 缓存题目详情，保证换一批筛选条件后仍能统计/预览之前选的题
+let selectedQuestions = new Map();
+const PART_ORDER = ['1A', '1B', '2A', '2B'];
+const PART_LABEL = { '1A': 'Section I, Part A', '1B': 'Section I, Part B', '2A': 'Section II, Part A', '2B': 'Section II, Part B' };
 const $ = s => document.querySelector(s);
 const $$ = s => Array.from(document.querySelectorAll(s));
 
@@ -185,18 +214,27 @@ function onModeChange() {
   $('#manualBox').classList.toggle('hidden', m !== 'manual');
   $('#randomBox').classList.toggle('hidden', m !== 'random');
   $('#fullBox').classList.toggle('hidden', m !== 'full');
+  $('#previewBtn').classList.toggle('hidden', m !== 'manual');
   refreshTiming();
 }
 function selectedBreakdown() {
   let mc = 0, frq = 0;
-  const byId = new Map(pool.map(q => [q.id, q]));
   selected.forEach(id => {
-    const q = byId.get(id);
+    const q = selectedQuestions.get(id);
     if (!q) return;
     if (q.type === 'frq') frq++; else mc++;
   });
   return { mc, frq, total: mc + frq };
 }
+// 无论勾选先后，统一按 1A → 1B → 2A → 2B 排列；同一部分内保持勾选顺序
+function sortedSelected() {
+  const list = Array.from(selected).map(id => selectedQuestions.get(id)).filter(Boolean);
+  return list.sort((a, b) => {
+    const ia = PART_ORDER.indexOf(a.examPart), ib = PART_ORDER.indexOf(b.examPart);
+    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+  });
+}
+function minutesFor(q) { return q.type === 'frq' ? 15 : (q.examPart === '1B' ? 3 : 2); }
 function suggestedMinutes() {
   const mode = document.querySelector('input[name=gmode]:checked').value;
   if (mode === 'full') return 195;
@@ -205,13 +243,12 @@ function suggestedMinutes() {
     const t = $('#typeSel').value;
     return Math.max(20, n * (t === 'frq' ? 15 : 2));
   }
-  const b = selectedBreakdown();
-  return Math.max(20, b.mc * 2 + b.frq * 15);
+  return Math.max(20, sortedSelected().reduce((n, q) => n + minutesFor(q), 0));
 }
 function refreshTiming() {
   const b = selectedBreakdown();
   $('#selectedSummary').textContent = `MCQ ${b.mc} · FRQ ${b.frq} · 共 ${b.total} 题`;
-  $('#timingHint').textContent = `建议 ${suggestedMinutes()} 分钟（MCQ 每题 2 分 · FRQ 每题 15 分 · 最少 20 分）`;
+  $('#timingHint').textContent = `建议 ${suggestedMinutes()} 分钟（MCQ 1A 每题 2 分 · 1B 每题 3 分 · FRQ 每题 15 分 · 最少 20 分）`;
   const t = document.querySelector('input[name=timing]:checked').value;
   $('#customMinutes').disabled = t !== 'custom';
   if (t === 'suggest') $('#customMinutes').value = suggestedMinutes();
@@ -290,6 +327,8 @@ function renderPool() {
   const bd = selectedBreakdown();
   $('#poolCount').textContent = `共 ${pool.length} 题，已选 ${bd.total} 题（MCQ ${bd.mc} · FRQ ${bd.frq}）`;
   refreshTiming();
+  // 当前批次查到的题若已勾选，更新缓存详情（换筛选条件后仍可统计/预览）
+  pool.forEach(q => { if (selected.has(q.id)) selectedQuestions.set(q.id, q); });
   $('#poolBox').innerHTML = pool.map(q => {
     const st = selectedStudents().map(sid => {
       const v = stats[sid + '|' + q.id] || { done: 0, wrong: 0 };
@@ -315,14 +354,69 @@ function renderPool() {
   $$('#poolBox .rendered, #poolBox .choice').forEach(el => { if (window.renderMath) renderMath(el); });
 }
 function toggleSelect(id, v) {
-  if (v) selected.add(id); else selected.delete(id);
+  if (v) {
+    selected.add(id);
+    const q = pool.find(x => x.id === id);
+    if (q) selectedQuestions.set(id, q);
+  } else { selected.delete(id); selectedQuestions.delete(id); }
   const card = document.querySelector(`.qcard[data-id="${id}"]`);
   if (card) card.classList.toggle('sel', v);
   const bd = selectedBreakdown();
   $('#poolCount').textContent = `共 ${pool.length} 题，已选 ${bd.total} 题（MCQ ${bd.mc} · FRQ ${bd.frq}）`;
   refreshTiming();
+  if (!$('#previewModal').classList.contains('hidden')) renderPreview();
 }
-function selectAll(v) { pool.forEach(q => v ? selected.add(q.id) : selected.delete(q.id)); renderPool(); }
+function selectAll(v) {
+  pool.forEach(q => { if (v) { selected.add(q.id); selectedQuestions.set(q.id, q); } else { selected.delete(q.id); selectedQuestions.delete(q.id); } });
+  renderPool();
+  if (!$('#previewModal').classList.contains('hidden')) renderPreview();
+}
+function openPreview() {
+  if (!selected.size) { toast('还没有选题'); return; }
+  $('#previewModal').classList.remove('hidden');
+  renderPreview();
+}
+function closePreview() { $('#previewModal').classList.add('hidden'); }
+function pvToggleAll(v) { $$('#previewList .pv-keep').forEach(el => { el.checked = v; }); }
+function pvToggleKeep(id, v) { /* 仅界面勾选状态，点「移除取消勾选的题目」时统一生效 */ }
+function renderPreview() {
+  const list = sortedSelected();
+  const groups = PART_ORDER.map(p => ({ part: p, qs: list.filter(q => q.examPart === p) }))
+    .concat([{ part: '', qs: list.filter(q => PART_ORDER.indexOf(q.examPart) < 0) }])
+    .filter(g => g.qs.length);
+  const totalMin = list.reduce((n, q) => n + minutesFor(q), 0);
+  $('#previewSummary').textContent = `共 ${list.length} 题 · 建议 ${Math.max(20, totalMin)} 分钟`;
+  $('#previewStat').innerHTML = groups.map(g => {
+    const m = g.qs.reduce((n, q) => n + minutesFor(q), 0);
+    return `<span class="badge">${esc(PART_LABEL[g.part] || '未分区')}：${g.qs.length} 题 · ${m} 分钟</span>`;
+  }).join('');
+  $('#previewList').innerHTML = groups.map(g => {
+    const m = g.qs.reduce((n, q) => n + minutesFor(q), 0);
+    const label = PART_LABEL[g.part] || '未分区';
+    return `<div class="pv-sec"><b>${esc(label)} · ${g.qs.length} 题 · 建议 ${m} 分钟</b>` +
+      g.qs.map(q => `<div class="pv-row" data-id="${esc(q.id)}">
+        <label class="chk"><input type="checkbox" class="pv-keep" checked onchange="pvToggleKeep('${esc(q.id)}',this.checked)"> 保留</label>
+        <span class="num">#${esc(q.number)}</span>
+        <span class="badge ${q.type === 'mc' ? 'mc' : 'frq'}">${q.type === 'mc' ? 'MCQ' : 'FRQ'}</span>
+        ${q.sourceName ? `<span class="badge">来源：${esc(q.sourceName)}</span>` : ''}
+        <span class="muted small">建议 ${minutesFor(q)} 分钟</span>
+        <button class="small danger" onclick="pvRemoveOne('${esc(q.id)}')">移除</button>
+        <div class="rendered">${displayText(q.stem)}</div>
+      </div>`).join('') + '</div>';
+  }).join('') || '<div class="muted">还没有选题</div>';
+  $$('#previewList .rendered').forEach(el => { if (window.renderMath) renderMath(el); });
+  $('#pvAll').checked = true;
+}
+function pvRemoveOne(id) {
+  selected.delete(id); selectedQuestions.delete(id);
+  renderPool(); renderPreview(); toast('已移除 1 题');
+}
+function pvRemoveUnchecked() {
+  const ids = $$('#previewList .pv-keep:not(:checked)').map(el => el.closest('.pv-row').dataset.id);
+  if (!ids.length) { toast('请先取消勾选要移除的题目'); return; }
+  ids.forEach(id => { selected.delete(id); selectedQuestions.delete(id); });
+  renderPool(); renderPreview(); toast(`已移除 ${ids.length} 题`);
+}
 async function generate() {
   const students = selectedStudents();
   if (!students.length) { toast('请至少选择一名学生'); return; }
@@ -333,7 +427,7 @@ async function generate() {
     : { mode: timingMode };
   const params = {
     title: $('#paperTitle').value.trim(), mode, studentIds: students,
-    questionIds: mode === 'manual' ? Array.from(selected) : [],
+    questionIds: mode === 'manual' ? sortedSelected().map(q => q.id) : [],
     scope: {
       ...currentScope(),
       examParts: selectedParts(),
@@ -411,16 +505,15 @@ async function applyCopiedPaper() {
   $$('.stuChk').forEach(c => { c.checked = stuIds.size ? stuIds.has(c.value) : true; });
 
   selected = new Set(Array.isArray(state.questionIds) ? state.questionIds : []);
+  selectedQuestions = new Map();
   await loadPool();
   const valid = new Set(pool.map(q => q.id));
   const before = selected.size;
   selected = new Set(Array.from(selected).filter(id => valid.has(id)));
-  if (selected.size !== before) {
-    renderPool();
-    toast(`已跳过 ${before - selected.size} 道已不在题库中的题目`);
-  } else {
-    toast('已载入原试卷选题，可调整后重新生成');
-  }
+  selectedQuestions = new Map(Array.from(selected).map(id => [id, pool.find(q => q.id === id)]));
+  renderPool();
+  if (selected.size !== before) toast(`已跳过 ${before - selected.size} 道已不在题库中的题目`);
+  else toast('已载入原试卷选题，可调整后重新生成');
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 async function init() {
@@ -432,7 +525,7 @@ async function init() {
     $('#chapterSel').innerHTML = outline.map(c => `<option value="${esc(c.id)}">第${c.no}章 ${esc(c.title_zh)}</option>`).join('');
     $('#sourceSel').innerHTML = '<option value="">全部来源</option>' +
       (src.sources || []).map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');
-    onChapterChange(); onScopeChange();
+    onChapterChange(); onScopeChange(); onModeChange();
     renderStudents();
     refreshTiming();
     try { await applyCopiedPaper(); } catch (e) { toast('载入复制试卷失败：' + e.message); }
