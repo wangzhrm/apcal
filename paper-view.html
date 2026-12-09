@@ -8,8 +8,8 @@
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
 <script src="https://static.cloudbase.net/cloudbase-js-sdk/3.11.2/cloudbase.full.js"></script>
-<script src="admin-gate.js?v=20261209c"></script>
-<script src="exam-lib.js?v=20261209c"></script>
+<script src="admin-gate.js?v=20261209d"></script>
+<script src="exam-lib.js?v=20261209d"></script>
 <style>
   :root { --line: #e2e6ed; --text: #1b2330; --muted: #6b7280; --blue: #2563eb; }
   * { box-sizing: border-box; }
@@ -89,7 +89,7 @@ function renderPaper(data) {
       choicesHtml = '<div class="choices">' + q.choices.map(c => {
         const hit = correct && String(c.label || '').toUpperCase() === correct;
         return `<div class="choice ${hit ? 'correct' : ''}"><span class="label">${esc(c.label || '')}.</span>
-          <span class="rendered">${displayText(c.text || '')}</span>${hit ? '<span class="answer-note">✓ 正确答案</span>' : ''}</div>`;
+          <span class="rendered">${displayWithFigures(c.text || '', c.figures || [])}</span>${hit ? '<span class="answer-note">✓ 正确答案</span>' : ''}</div>`;
       }).join('') + '</div>';
     }
     let extra = '';
