@@ -26,13 +26,13 @@ async function call(action, payload = {}) {
   await ensureLogin();
   let res;
   try {
-    res = await app.callFunction({ name: 'examSystem', data: { action, ...payload } });
+    res = await app.callFunction({ name: 'apExamSystem', data: { action, ...payload } });
   } catch (e) {
     const code = String((e && (e.code || e.name)) || '');
     if (/EXCEED_AUTHORITY|403|权限/i.test(code + ' ' + (e.message || ''))) {
       _ready = false;
       await ensureLogin();
-      res = await app.callFunction({ name: 'examSystem', data: { action, ...payload } });
+      res = await app.callFunction({ name: 'apExamSystem', data: { action, ...payload } });
     } else throw e;
   }
   const out = res && res.result;
