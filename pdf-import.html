@@ -258,7 +258,7 @@
 </div>
 
 <script src="https://static.cloudbase.net/cloudbase-js-sdk/3.11.2/cloudbase.full.js"></script>
-<script src="admin-gate.js"></script>
+<script src="admin-gate.js?v=20261209c"></script>
 <script src="qfont.js?v=20261207a"></script>
 <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
@@ -479,14 +479,14 @@ async function loadData(allowRelogin = false) {
   }
   let res = null;
   try {
-    res = await call('getOutline');
+    res = await call('apGetOutline');
   } catch (e) {
     if (isAuthError(e)) {
       // 若本次调用鉴权失败，强制重新登录后再试一次
       if (allowRelogin) {
         try {
           await ensureLogin();
-          res = await call('getOutline');
+          res = await call('apGetOutline');
         } catch (e2) {
           log('自动重新登录仍失败：' + (e2.message || e2));
           setStatus('鉴权失败：请检查内置账号密码');
@@ -658,8 +658,8 @@ async function runImport() {
         await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
         const imageBase64 = canvas.toDataURL('image/jpeg', 0.9).split(',')[1];
 
-        const { questions } = await call('parsePage', { imageBase64, page: p, fileName: file.name });
-        const { results } = await call('enrichQuestions', { questions });
+        const { questions } = await call('apParsePage', { imageBase64, page: p, fileName: file.name });
+        const { results } = await call('apEnrichQuestions', { questions });
 
         questions.forEach((q, i) => {
           const e = results[i] || {};
@@ -979,7 +979,7 @@ async function saveCodeModal() {
 
   if (m === 'lib' && d.id) {
     try {
-      await call('updateQuestion', { id: d.id, patch });
+      await call('apUpdateQuestion', { id: d.id, patch });
       setStatus('源码已保存 · ' + new Date().toLocaleTimeString('zh-CN'));
     } catch (e) {
       $('#codeModalMsg').textContent = '保存失败：' + e.message;
@@ -1029,7 +1029,7 @@ async function edit(m, i, field, value) {
       ? { chapterId: value || null, sectionId: null }
       : { [field]: value || null };
     try {
-      await call('updateQuestion', { id: d.id, patch });
+      await call('apUpdateQuestion', { id: d.id, patch });
       setStatus('分类已保存 · ' + new Date().toLocaleTimeString('zh-CN'));
     } catch (e) {
       alert('保存分类失败：' + e.message);
@@ -1046,7 +1046,7 @@ function removeDraft(i) {
 async function saveAll() {
   $('#saveBtn').disabled = true;
   try {
-    const { saved } = await call('saveQuestions', { questions: STORE.draft });
+    const { saved } = await call('apSaveQuestions', { questions: STORE.draft });
     alert(`已保存 ${saved} 题`);
     STORE.draft = [];
     $('#log').textContent = '';
@@ -1073,7 +1073,7 @@ function libParams(includeFile = true) {
 async function loadLibrary() {
   const params = libParams(true);
   try {
-    const { questions, sourceFiles } = await call('listQuestions', params);
+    const { questions, sourceFiles } = await call('apListQuestions', params);
     STORE.lib = questions;
     if (sourceFiles) fillPdfFileSelect(sourceFiles);
     await loadKnowledgePoints();
@@ -1096,7 +1096,7 @@ function fillPdfFileSelect(files) {
 // 按当前章/节等条件刷新 PDF 下拉；若原选中文件已无匹配题目，则清空并重新查询
 async function loadPdfFiles() {
   try {
-    const { sourceFiles } = await call('listQuestions', { ...libParams(false), limit: 1 });
+    const { sourceFiles } = await call('apListQuestions', { ...libParams(false), limit: 1 });
     if (sourceFiles) fillPdfFileSelect(sourceFiles);
   } catch (e) {
     console.warn('PDF 文件列表加载失败', e);
@@ -1122,7 +1122,7 @@ async function deleteFiltered() {
   }
   try {
     // 先按相同条件查询，让用户确认将删除哪些题目
-    const { questions } = await call('listQuestions', { ...params, limit: 1000 });
+    const { questions } = await call('apListQuestions', { ...params, limit: 1000 });
     const n = (questions || []).length;
     if (!n) { alert('当前筛选条件下没有题目'); return; }
     const fileSel = $('#libFile');
@@ -1130,7 +1130,7 @@ async function deleteFiltered() {
       ? fileSel.options[fileSel.selectedIndex].text : '全部PDF';
     if (!confirm(`将删除符合当前筛选条件的 ${n} 道题目（${fileLabel}）。\n此操作不可恢复，确定继续吗？`)) return;
     const token = localStorage.getItem('apcal_admin_token_v1') || '';
-    const { deleted } = await call('listQuestions', { ...params, action: 'delete', adminToken: token });
+    const { deleted } = await call('apListQuestions', { ...params, action: 'delete', adminToken: token });
     alert(`已删除 ${deleted} 道题目`);
     await loadLibrary();
   } catch (e) {
@@ -1141,7 +1141,7 @@ async function deleteFiltered() {
 // 载入全部知识点，按节缓存
 async function loadKnowledgePoints() {
   try {
-    const { points } = await call('knowledgePoints', { action: 'list' });
+    const { points } = await call('apKnowledgePoints', { action: 'list' });
     KP_CACHE = {};
     (points || []).forEach(p => {
       (KP_CACHE[p.sectionId] = KP_CACHE[p.sectionId] || []).push({
@@ -1156,7 +1156,7 @@ async function loadKnowledgePoints() {
 // ---------- 资料来源 ----------
 async function loadSources() {
   try {
-    const { sources } = await call('examSystem', { action: 'sourceList' });
+    const { sources } = await call('apExamSystem', { action: 'sourceList' });
     SOURCES = sources || [];
   } catch (e) {
     console.warn('资料来源加载失败', e);
@@ -1190,7 +1190,7 @@ async function onSourceChange(m, i, value) {
   d.sourceName = value ? (SOURCES.find(s => s.id === value)?.name || '') : '';
   if (m === 'lib' && d.id) {
     try {
-      await call('updateQuestion', { id: d.id, patch: { sourceId: d.sourceId } });
+      await call('apUpdateQuestion', { id: d.id, patch: { sourceId: d.sourceId } });
     } catch (e) {
       alert('保存来源失败：' + e.message);
     }
@@ -1219,7 +1219,7 @@ async function addSource() {
   const name = $('#sourceNewName').value.trim();
   if (!name) { $('#sourceMsg').textContent = '请输入来源名称'; return; }
   try {
-    const r = await call('sources', { action: 'add', name });
+    const r = await call('apSources', { action: 'add', name });
     $('#sourceNewName').value = '';
     $('#sourceMsg').textContent = r.existed ? '该来源已存在' : '';
     await loadSources();
@@ -1231,7 +1231,7 @@ async function renameSource(id) {
   const name = input ? input.value.trim() : '';
   if (!name) { $('#sourceMsg').textContent = '名称不能为空'; return; }
   try {
-    await call('sources', { action: 'rename', id, name });
+    await call('apSources', { action: 'rename', id, name });
     $('#sourceMsg').textContent = '';
     await loadSources();
   } catch (e) { $('#sourceMsg').textContent = e.message; }
@@ -1241,7 +1241,7 @@ async function deleteSource(id) {
   const name = (SOURCES.find(s => s.id === id) || {}).name || '';
   if (!confirm(`确定删除来源「${name}」吗？归入该来源的题目会变为未指定来源。`)) return;
   try {
-    await call('sources', { action: 'remove', id });
+    await call('apSources', { action: 'remove', id });
     $('#sourceMsg').textContent = '';
     await loadSources();
   } catch (e) { $('#sourceMsg').textContent = e.message; }
@@ -1269,7 +1269,7 @@ async function onKpChange(i, value) {
   if (value === '__add__') { openKpModal(i); return; }
   const kpId = value || null;
   try {
-    await call('updateQuestion', { id: d.id, patch: { knowledgePointId: kpId } });
+    await call('apUpdateQuestion', { id: d.id, patch: { knowledgePointId: kpId } });
     d.knowledgePoint = kpId
       ? { id: kpId, name: (Object.values(KP_CACHE).flat().find(p => p.id === kpId) || {}).name || '' }
       : null;
@@ -1342,14 +1342,14 @@ async function saveKpModal() {
   $('#kpModalMsg').textContent = '';
   try {
     if (id) {
-      await call('knowledgePoints', { action: 'update', id, name, content });
+      await call('apKnowledgePoints', { action: 'update', id, name, content });
       await loadKnowledgePoints();
       closeKpModal();
       if (!$('#kpTreeModal').classList.contains('hidden')) renderKpTree();
       renderList('lib');
       return;
     }
-    const { point, existed } = await call('knowledgePoints', {
+    const { point, existed } = await call('apKnowledgePoints', {
       action: 'add', sectionId: kpCtx.sectionId, name, content,
     });
     // 重新拉取全部知识点：新知识点会自动出现在同一节其它题目的下拉菜单中
@@ -1357,7 +1357,7 @@ async function saveKpModal() {
     const idx = kpCtx.i, sid = kpCtx.sectionId;
     closeKpModal();
     // 把新知识点分配给当前题
-    await call('updateQuestion', { id: STORE.lib[idx].id, patch: { knowledgePointId: point.id, sectionId: STORE.lib[idx].sectionId || sid } });
+    await call('apUpdateQuestion', { id: STORE.lib[idx].id, patch: { knowledgePointId: point.id, sectionId: STORE.lib[idx].sectionId || sid } });
     STORE.lib[idx].knowledgePoint = { id: point.id, name: point.name };
     if (!STORE.lib[idx].sectionId) STORE.lib[idx].sectionId = sid;
     renderList('lib');
@@ -1411,7 +1411,7 @@ function renderKpTree() {
 async function saveRow(i) {
   const d = STORE.lib[i];
   try {
-    await call('updateQuestion', {
+    await call('apUpdateQuestion', {
       id: d.id,
       patch: {
         chapterId: d.chapterId,
