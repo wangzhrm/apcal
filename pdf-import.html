@@ -116,6 +116,14 @@
   .modal-box label { display: block; margin: 7px 0 3px; font-weight: 600; font-size: 12px; }
   .img-url-row { display: flex; gap: 6px; align-items: center; margin: 4px 0; }
   .img-url-row input { flex: 1; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+  .img-url-row select.fig-target { max-width: 110px; font-size: 11px; }
+  .mc-options img { max-width: 100%; max-height: 120px; height: auto; object-fit: contain; }
+  .crop-stage { position: relative; display: inline-block; max-width: 100%; line-height: 0; background: #f3f4f6; overflow: hidden; }
+  .crop-stage img { max-width: 100%; max-height: 56vh; display: block; }
+  .crop-sel { position: absolute; border: 2px solid #2563eb; background: rgba(37,99,235,.16); cursor: move; box-sizing: border-box; }
+  .crop-sel::after { content: ''; position: absolute; right: -6px; bottom: -6px; width: 11px; height: 11px; background: #2563eb; cursor: nwse-resize; }
+  .crop-fields label { display: inline-flex; gap: 4px; align-items: center; margin: 0 10px 0 0; font-weight: 500; }
+  .crop-fields input { width: 82px; }
 </style>
 </head>
 <body class="hide-answers">
@@ -206,6 +214,30 @@
   </div>
 </div>
 
+<!-- 图片裁剪弹窗：服务端裁剪，避免 canvas 跨域问题 -->
+<div id="cropModal" class="modal hidden" onclick="if(event.target===this) closeCropper()">
+  <div class="modal-box" style="width:min(820px,94vw)">
+    <div class="row"><b>裁剪图片</b><button class="ghost" style="margin-left:auto" onclick="closeCropper()">关闭</button></div>
+    <div class="muted small" style="margin:6px 0">在图上拖动选择要保留的区域（可拖动框内移动、拖右下角缩放），也可直接修改下面的原图坐标。</div>
+    <div id="cropStage" class="crop-stage">
+      <img id="cropImg" alt="待裁剪图片">
+      <div id="cropSel" class="crop-sel"></div>
+    </div>
+    <div class="row crop-fields" style="margin-top:8px;flex-wrap:wrap">
+      <label>X <input id="cropX" type="number" min="0" onchange="readCropInputs()"></label>
+      <label>Y <input id="cropY" type="number" min="0" onchange="readCropInputs()"></label>
+      <label>宽 <input id="cropW" type="number" min="1" onchange="readCropInputs()"></label>
+      <label>高 <input id="cropH" type="number" min="1" onchange="readCropInputs()"></label>
+      <button class="small" type="button" onclick="resetCrop()">全选</button>
+    </div>
+    <div id="cropMsg" class="small" style="color:#c33;margin-top:6px"></div>
+    <div class="row" style="margin-top:10px">
+      <button class="primary" type="button" onclick="applyCrop()">保存裁剪到 CloudBase</button>
+      <button class="ghost" type="button" onclick="closeCropper()">取消</button>
+    </div>
+  </div>
+</div>
+
 <!-- 资料来源管理弹窗 -->
 <div id="sourceModal" class="modal hidden" onclick="if(event.target===this) closeSourceModal()">
   <div class="modal-box" style="width:min(520px,92vw)">
@@ -258,7 +290,7 @@
 </div>
 
 <script src="https://static.cloudbase.net/cloudbase-js-sdk/3.11.2/cloudbase.full.js"></script>
-<script src="admin-gate.js?v=20261209c"></script>
+<script src="admin-gate.js?v=20261209d"></script>
 <script src="qfont.js?v=20261207a"></script>
 <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
@@ -372,10 +404,24 @@ function markdownTablesToHtml(text) {
   return out.join('\n');
 }
 
-// 题干/答案/选项的统一显示文本：先转表格，再包裸 LaTeX
+// 裸文本转义：题千里出现 $1<x<b$ 时，< 会被浏览器当成标签开头，把后面的内容全吞掉。
+// markdownTablesToHtml 生成的 <table> 是合法 HTML，先占位保护，只转义用户文本里的 & < >。
+function escapeLooseHtml(s) {
+  const tables = [];
+  let out = String(s).replace(/(<table class="md-table">[\s\S]*?<\/table>)/g, m => {
+    tables.push(m);
+    return `\u0001${tables.length - 1}\u0001`;
+  });
+  out = out.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return out.replace(/\u0001(\d+)\u0001/g, (_, n) => tables[Number(n)]);
+}
+
+// 题干/答案/选项的统一显示文本：先转表格，转义裸文本，再包裸 LaTeX
 function displayText(text) {
   if (!text) return '';
   let s = markdownTablesToHtml(text);
+  // 转义后 $...$ 里的 &lt; 会在 KaTeX 读取 textContent 时还原为 <，公式渲染不受影响
+  s = escapeLooseHtml(s);
   // 压缩 Markdown 段落留下的空行：pre-wrap 下每个 \n\n 都会撑出一整行空白
   s = s.replace(/\n{2,}/g, '\n');
   return wrapBareLatex(s);
@@ -774,11 +820,11 @@ function cardHtml(m, i) {
     </span>`;
 
   const choicesHtml = d.type === 'mc'
-    ? `<div class="choice-area mc-options">${d.choices.map(c => `
+    ? `<div class="choice-area mc-options">${d.choices.map((c, j) => `
         <label class="choice">
           <input type="radio" name="ans-${id}" ${!selfCheck && d.answer_mc === c.label ? 'checked' : ''}
                  onchange="chooseAnswer('${m}', ${i}, '${c.label}')">
-          ${esc(c.label)}. <span>${displayText(c.text)}</span>
+          ${esc(c.label)}. <span>${renderWithFigures(c.text, c.figures || [], `choice-${id}-${j}`)}</span>
         </label>`).join('')}</div>
        ${selfCheck ? `<div class="ans-feedback" id="ansFb-${m}-${i}"></div>` : ''}`
     : `<div class="row gray-bar answer-zone"><b>答案</b>${ansBtns}</div>
@@ -860,75 +906,95 @@ async function copyCode(m, i, kind) {
 }
 
 let codeCtx = null;
-// 弹窗一次显示题干源码 + 所有选项源码（选择题）或答案源码（自由题）
+const imageRowTargets = {};
+// 弹窗：题干 + 题目图片 + 每个选项的源码和图片（选择题）或答案源码与解答图片（自由题）
 function openCodeModal(m, i, kind) {
   const d = STORE[m][i];
   codeCtx = { m, i, kind, mc: d.type === 'mc' };
-  $('#codeModalTitle').textContent = d.type === 'mc' ? '编辑题目与选项源码' : '编辑题目与答案源码';
-  $('#codeModalHint').textContent = '支持 $LaTeX$ / $$…$$；修改后点「保存」，题库中的改动会直接写回数据库。';
+  $('#codeModalTitle').textContent = d.type === 'mc' ? '编辑题目与选项源码 / 图片' : '编辑题目与答案源码 / 图片';
+  $('#codeModalHint').textContent = '支持 $LaTeX$；图片可改 URL 或点「裁剪」。选择题可用「放到」把题目图片移入某个选项，[[FIG0]] 是对应图片的插入位置。';
+  const targets = [{ value: 'stem', label: '题干' }].concat(
+    d.type === 'mc'
+      ? (d.choices || []).map((c, j) => ({ value: String(j), label: (c.label || String.fromCharCode(65 + j)) + ' 选项' }))
+      : []);
   const fields = [`<label for="codeStem">题干源码</label><textarea id="codeStem" class="code-field" data-role="stem" spellcheck="false">${esc(d.stem || '')}</textarea>`];
-  // 题干图片紧跟题干；选择题再列选项，自由题再列答案与解答图片
-  fields.push(imageBlockHtml('codeImageRows', '题目图片 URL（一图一框；留空即删除该图片）'));
+  fields.push(imageBlockHtml('codeImageRows', '题目图片（用「放到」可移入某个选项；留空删除）', targets));
   if (d.type === 'mc') {
     (d.choices || []).forEach((c, j) => {
       const label = c.label || String.fromCharCode(65 + j);
       fields.push(`<label for="codeChoice${j}">${esc(label)} 选项源码</label>` +
         `<textarea id="codeChoice${j}" class="code-field code-option" data-role="choice" data-index="${j}" spellcheck="false">${esc(c.text || '')}</textarea>`);
+      fields.push(imageBlockHtml('codeChoiceImg' + j, `${esc(label)} 选项图片（可留空）`));
     });
   } else {
     fields.push(`<label for="codeAnswer">答案源码</label><textarea id="codeAnswer" class="code-field" data-role="answer" spellcheck="false">${esc(d.answer_text || '')}</textarea>`);
-    fields.push(imageBlockHtml('codeAnsImageRows', '解答图片 URL（一图一框；留空即删除该图片）'));
+    fields.push(imageBlockHtml('codeAnsImageRows', '解答图片（留空删除）'));
   }
   $('#codeModalFields').innerHTML = fields.join('');
-  fillImageRows('codeImageRows', d.figures);
-  if (d.type !== 'mc') fillImageRows('codeAnsImageRows', d.answerFigures);
+  fillImageRows('codeImageRows', d.figures, { target: 'stem' });
+  if (d.type === 'mc') (d.choices || []).forEach((c, j) => fillImageRows('codeChoiceImg' + j, c.figures || []));
+  else fillImageRows('codeAnsImageRows', d.answerFigures);
   $('#codeModalMsg').textContent = '';
   $('#codeModal').classList.remove('hidden');
   const focusEl = kind === 'answer' && !codeCtx.mc ? $('#codeAnswer') : $('#codeStem');
   if (focusEl) focusEl.focus();
 }
 
-function imageBlockHtml(containerId, label) {
+function imageBlockHtml(containerId, label, targets) {
+  imageRowTargets[containerId] = targets || [];
   return `<label>${esc(label)}</label><div id="${containerId}"></div>` +
     `<button class="ghost small" type="button" onclick="addImageUrlRow('${containerId}')">+ 添加图片</button>`;
 }
-function addImageUrlRow(containerId, url = '', keepNoUrl = false) {
+function addImageUrlRow(containerId, url = '', keepNoUrl = false, orig = '', target = 'stem') {
   const box = document.getElementById(containerId);
   if (!box) return;
+  const targets = imageRowTargets[containerId] || [];
   const row = document.createElement('div');
   row.className = 'img-url-row';
+  row.dataset.orig = String(orig);
+  const targetSel = targets.length > 1
+    ? `<select class="fig-target" title="这张图放到哪里">${targets.map(t => `<option value="${esc(t.value)}" ${t.value === target ? 'selected' : ''}>${esc(t.label)}</option>`).join('')}</select>`
+    : '';
   row.innerHTML = `<input class="image-url" type="text" placeholder="https://…" value="${esc(url)}" data-original="${esc(url)}" data-keep="${keepNoUrl ? '1' : '0'}">` +
+    targetSel +
+    `<button class="ghost small" type="button" onclick="openCropper(this.parentElement)">裁剪</button>` +
     `<button class="ghost small" type="button" onclick="this.parentElement.remove()">删除</button>`;
   box.appendChild(row);
 }
-function fillImageRows(containerId, figures) {
+function fillImageRows(containerId, figures, opts = {}) {
   const box = document.getElementById(containerId);
   if (!box) return;
   box.innerHTML = '';
-  (figures || []).forEach(f => addImageUrlRow(containerId, f.url || '', !!(f.codeSpec && f.codeSpec.expressions && !f.url && !f.fileID)));
-  if (!(figures || []).length) addImageUrlRow(containerId, '');
+  (figures || []).forEach((f, j) => addImageUrlRow(
+    containerId, f.url || '',
+    !!(f.codeSpec && f.codeSpec.expressions && !f.url && !f.fileID),
+    j, opts.target || 'stem'));
+  if (!(figures || []).length) addImageUrlRow(containerId, '', false, '', opts.target || 'stem');
 }
-function collectImages(containerId, oldFigures) {
+function collectImageRows(containerId, oldFigures, withTargets = false) {
   const box = document.getElementById(containerId);
-  const list = [];
-  const map = {};
-  const inputs = box ? Array.from(box.querySelectorAll('input.image-url')) : [];
-  inputs.forEach((inp, j) => {
+  if (!box) return [];
+  return Array.from(box.querySelectorAll('.img-url-row')).map((row, j) => {
+    const inp = row.querySelector('input.image-url');
     const url = inp.value.trim();
+    const origRaw = row.dataset.orig;
+    const orig = origRaw !== '' && Number.isFinite(Number(origRaw)) ? Number(origRaw) : null;
+    const base = orig === null ? {} : (oldFigures[orig] || {});
+    const sel = withTargets ? row.querySelector('select.fig-target') : null;
+    const target = sel ? sel.value : 'stem';
     if (!url) {
       // 无 URL 但含 Desmos 代码的图要保留，不能在保存时误删
-      if (inp.dataset.keep === '1') {
-        map[j] = list.length;
-        list.push({ ...(oldFigures[j] || {}) });
-      }
-      return;
+      if (inp.dataset.keep === '1') return { orig, target, fig: { ...base } };
+      return null;
     }
-    map[j] = list.length;
-    const base = oldFigures[j] || {};
     const unchanged = inp.dataset.original && url === inp.dataset.original;
-    list.push({ ...base, url, fileID: unchanged ? (base.fileID || '') : '' });
-  });
-  return { figures: list, map };
+    return { orig, target, fig: { ...base, url, fileID: unchanged ? (base.fileID || '') : '' } };
+  }).filter(Boolean);
+}
+function figureIndexMap(rows) {
+  const map = {};
+  rows.forEach((r, n) => { if (r.orig !== null) map[r.orig] = n; });
+  return map;
 }
 function renumberFigures(text, map) {
   return (text || '').replace(/\[\[FIG(\d+)\]\]/g, (full, n) => {
@@ -951,16 +1017,30 @@ async function saveCodeModal() {
   const stemEl = fields.find(f => f.dataset.role === 'stem');
   if (stemEl) d.stem = stemEl.value;
 
-  // 题目图片：按输入框顺序重建 figures；URL 未变时保留原 fileID/codeSpec 等元数据
-  const qImg = collectImages('codeImageRows', d.figures || []);
-  d.figures = qImg.figures;
-  d.stem = renumberFigures(d.stem, qImg.map);
-
+  // 题目图片：留在题干的重建 figures 并重编 [[FIGn]]；选了选项的移到对应选项
+  const qRows = collectImageRows('codeImageRows', d.figures || [], true);
+  const stemRows = qRows.filter(r => r.target === 'stem');
+  d.figures = stemRows.map(r => r.fig);
+  d.stem = renumberFigures(d.stem, figureIndexMap(stemRows));
   const patch = { stem: d.stem, figures: d.figures };
+
   if (d.type === 'mc') {
     fields.filter(f => f.dataset.role === 'choice').forEach(f => {
       const j = Number(f.dataset.index);
-      if (d.choices && d.choices[j]) d.choices[j].text = f.value;
+      const c = d.choices && d.choices[j];
+      if (!c) return;
+      c.text = f.value;
+      const rows = collectImageRows('codeChoiceImg' + j, c.figures || []);
+      c.figures = rows.map(r => r.fig);
+      c.text = renumberFigures(c.text, figureIndexMap(rows));
+    });
+    // 题目图片行里「放到」选了某个选项的，追加到该选项图片末尾
+    qRows.filter(r => r.target !== 'stem').forEach(r => {
+      const j = Number(r.target);
+      if (d.choices && d.choices[j]) {
+        d.choices[j].figures = d.choices[j].figures || [];
+        d.choices[j].figures.push(r.fig);
+      }
     });
     patch.choices = d.choices || [];
   } else {
@@ -969,9 +1049,9 @@ async function saveCodeModal() {
       if (ansEl.value !== (d.answer_text || '')) d.answer_source = 'manual';
       d.answer_text = ansEl.value;
     }
-    const aImg = collectImages('codeAnsImageRows', d.answerFigures || []);
-    d.answerFigures = aImg.figures;
-    d.answer_text = renumberFigures(d.answer_text, aImg.map);
+    const rows = collectImageRows('codeAnsImageRows', d.answerFigures || []);
+    d.answerFigures = rows.map(r => r.fig);
+    d.answer_text = renumberFigures(d.answer_text, figureIndexMap(rows));
     patch.answer_text = d.answer_text;
     patch.answerFigures = d.answerFigures;
     patch.answer_source = d.answer_source;
@@ -986,10 +1066,128 @@ async function saveCodeModal() {
       return;
     }
   } else if (m === 'draft') {
-    log('题目源码已更新');
+    log('题目源码与图片已更新');
   }
   closeCodeModal();
   renderList(m);
+}
+
+// ---------- 图片裁剪（服务端裁剪，避免 canvas 跨域） ----------
+let cropCtx = null;
+function openCropper(row) {
+  const inp = row.querySelector('input.image-url');
+  const url = ((inp && inp.value) || '').trim();
+  if (!url) { alert('请先填入图片 URL'); return; }
+  cropCtx = { row, url, sel: null, drag: null };
+  $('#cropMsg').textContent = '';
+  const img = $('#cropImg');
+  img.onload = () => {
+    cropCtx.natW = img.naturalWidth; cropCtx.natH = img.naturalHeight;
+    cropCtx.dispW = img.clientWidth; cropCtx.dispH = img.clientHeight;
+    resetCrop();
+    $('#cropModal').classList.remove('hidden');
+    bindCropDrag();
+  };
+  img.onerror = () => { alert('图片加载失败，请检查 URL'); cropCtx = null; };
+  img.removeAttribute('src');
+  img.src = url;
+}
+function closeCropper() {
+  $('#cropModal').classList.add('hidden');
+  cropCtx = null;
+}
+function cropClamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+function resetCrop() {
+  if (!cropCtx || !cropCtx.natW) return;
+  cropCtx.sel = { x: 0, y: 0, w: cropCtx.natW, h: cropCtx.natH };
+  syncCropUi();
+}
+function syncCropUi() {
+  const c = cropCtx;
+  if (!c || !c.sel || !c.natW) return;
+  const kx = c.dispW / c.natW, ky = c.dispH / c.natH;
+  const box = $('#cropSel');
+  box.style.left = (c.sel.x * kx) + 'px';
+  box.style.top = (c.sel.y * ky) + 'px';
+  box.style.width = Math.max(2, c.sel.w * kx) + 'px';
+  box.style.height = Math.max(2, c.sel.h * ky) + 'px';
+  $('#cropX').value = Math.round(c.sel.x);
+  $('#cropY').value = Math.round(c.sel.y);
+  $('#cropW').value = Math.round(c.sel.w);
+  $('#cropH').value = Math.round(c.sel.h);
+}
+function readCropInputs() {
+  if (!cropCtx || !cropCtx.natW) return;
+  const { natW, natH } = cropCtx;
+  let x = cropClamp(Number($('#cropX').value) || 0, 0, natW - 1);
+  let y = cropClamp(Number($('#cropY').value) || 0, 0, natH - 1);
+  let w = cropClamp(Number($('#cropW').value) || 1, 1, natW - x);
+  let h = cropClamp(Number($('#cropH').value) || 1, 1, natH - y);
+  cropCtx.sel = { x, y, w, h };
+  syncCropUi();
+}
+function cropPoint(e) {
+  const r = $('#cropStage').getBoundingClientRect();
+  const cx = e.touches ? e.touches[0].clientX : e.clientX;
+  const cy = e.touches ? e.touches[0].clientY : e.clientY;
+  return {
+    x: (cx - r.left) / cropCtx.dispW * cropCtx.natW,
+    y: (cy - r.top) / cropCtx.dispH * cropCtx.natH,
+  };
+}
+function bindCropDrag() {
+  const stage = $('#cropStage');
+  if (stage._cropBound) return;
+  stage._cropBound = true;
+  stage.addEventListener('mousedown', e => {
+    if (!cropCtx || !cropCtx.sel) return;
+    const p = cropPoint(e), s = cropCtx.sel;
+    const kx = cropCtx.dispW / cropCtx.natW, ky = cropCtx.dispH / cropCtx.natH;
+    const nearBr = Math.abs(p.x - (s.x + s.w)) < 14 / kx && Math.abs(p.y - (s.y + s.h)) < 14 / ky;
+    const inside = p.x >= s.x && p.x <= s.x + s.w && p.y >= s.y && p.y <= s.y + s.h;
+    cropCtx.drag = { mode: nearBr ? 'resize' : (inside ? 'move' : 'new'), sx: p.x, sy: p.y, orig: { ...s } };
+    e.preventDefault();
+  });
+  document.addEventListener('mousemove', e => {
+    const c = cropCtx;
+    if (!c || !c.drag || !c.natW) return;
+    const p = cropPoint(e), d = c.drag, s = c.sel;
+    if (d.mode === 'move') {
+      s.x = cropClamp(d.orig.x + p.x - d.sx, 0, c.natW - d.orig.w);
+      s.y = cropClamp(d.orig.y + p.y - d.sy, 0, c.natH - d.orig.h);
+    } else if (d.mode === 'resize') {
+      s.w = cropClamp(d.orig.w + p.x - d.sx, 1, c.natW - d.orig.x);
+      s.h = cropClamp(d.orig.h + p.y - d.sy, 1, c.natH - d.orig.y);
+    } else {
+      const x1 = cropClamp(Math.min(d.sx, p.x), 0, c.natW - 1);
+      const y1 = cropClamp(Math.min(d.sy, p.y), 0, c.natH - 1);
+      const x2 = cropClamp(Math.max(d.sx, p.x), 0, c.natW);
+      const y2 = cropClamp(Math.max(d.sy, p.y), 0, c.natH);
+      s.x = x1; s.y = y1; s.w = Math.max(1, x2 - x1); s.h = Math.max(1, y2 - y1);
+    }
+    syncCropUi();
+  });
+  document.addEventListener('mouseup', () => { if (cropCtx) cropCtx.drag = null; });
+}
+async function applyCrop() {
+  if (!cropCtx || !cropCtx.sel || !cropCtx.natW) return;
+  const s = cropCtx.sel;
+  const bbox = [
+    Math.round(s.x / cropCtx.natW * 1000), Math.round(s.y / cropCtx.natH * 1000),
+    Math.round((s.x + s.w) / cropCtx.natW * 1000), Math.round((s.y + s.h) / cropCtx.natH * 1000),
+  ];
+  $('#cropMsg').textContent = '正在裁剪并上传到 CloudBase…';
+  try {
+    const r = await call('apCropFigure', { url: cropCtx.url, bbox });
+    const inp = cropCtx.row.querySelector('input.image-url');
+    inp.value = r.url;
+    inp.dataset.original = '';
+    inp.dataset.keep = '0';
+    log(`图片已裁剪：${r.width}×${r.height}`);
+    closeCropper();
+  } catch (e) {
+    $('#cropMsg').textContent = '裁剪失败：' + (e.message || e);
+  }
 }
 
 // 答案隐藏时点选项 = 自测：只对照题库里存的答案判定，不改动任何数据
