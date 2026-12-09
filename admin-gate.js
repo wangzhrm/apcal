@@ -26,7 +26,7 @@
   async function rawCall(data) {
     if (!ready) await signIn();
     const invoke = async () => {
-      const res = await app.callFunction({ name: 'adminAuth', data });
+      const res = await app.callFunction({ name: 'apAdminAuth', data });
       const out = res && res.result;
       if (!out) throw new Error('验证服务无返回');
       if (out.error) throw new Error(out.error);
