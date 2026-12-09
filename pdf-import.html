@@ -1080,15 +1080,16 @@ function openCropper(row) {
   if (!url) { alert('请先填入图片 URL'); return; }
   cropCtx = { row, url, sel: null, drag: null };
   $('#cropMsg').textContent = '';
+  // 必须先显示弹窗再加载图片，否则隐藏元素 clientWidth=0 会导致裁剪框坐标除零
+  $('#cropModal').classList.remove('hidden');
   const img = $('#cropImg');
   img.onload = () => {
     cropCtx.natW = img.naturalWidth; cropCtx.natH = img.naturalHeight;
     cropCtx.dispW = img.clientWidth; cropCtx.dispH = img.clientHeight;
     resetCrop();
-    $('#cropModal').classList.remove('hidden');
     bindCropDrag();
   };
-  img.onerror = () => { alert('图片加载失败，请检查 URL'); cropCtx = null; };
+  img.onerror = () => { alert('图片加载失败，请检查 URL'); closeCropper(); };
   img.removeAttribute('src');
   img.src = url;
 }
