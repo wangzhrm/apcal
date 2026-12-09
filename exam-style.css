@@ -109,6 +109,7 @@ tr:hover td { background: #fafcff; }
 .choice { padding: 2px 0; }
 .choice.correct { color: var(--green); font-weight: 600; }
 .choice.wrong { color: var(--red); }
+.opt img, .choice img, .choices img { max-width: 100%; max-height: 140px; height: auto; object-fit: contain; }
 .figs { display: flex; gap: 7px; flex-wrap: wrap; margin: 5px 0; }
 .figs img { max-width: 220px; max-height: 150px; border: 1px solid var(--line); border-radius: 4px; }
 .md-table { border-collapse: collapse; margin: 6px 0; }
