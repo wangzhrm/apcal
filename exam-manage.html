@@ -8,7 +8,7 @@
 <meta http-equiv="Expires" content="0">
 <title>AP Calculus · 学生与组卷管理</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-<link rel="stylesheet" href="exam-style.css?v=20261206d">
+<link rel="stylesheet" href="exam-style.css?v=20261209d">
 <style>
   /* 组卷预览弹窗 */
   .pv-wrap { max-width: 940px; }
@@ -23,9 +23,9 @@
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
 <script src="https://static.cloudbase.net/cloudbase-js-sdk/3.11.2/cloudbase.full.js"></script>
-<script src="admin-gate.js?v=20261209c"></script>
+<script src="admin-gate.js?v=20261209d"></script>
 <script src="qfont.js?v=20261209a"></script>
-<script src="exam-lib.js?v=20261209c"></script>
+<script src="exam-lib.js?v=20261209d"></script>
 </head>
 <body>
 <header>
@@ -336,7 +336,7 @@ function renderPool() {
       return `<span class="stat ${v.wrong ? 'bad' : ''}">${esc(name)}：做 ${v.done} / 错 ${v.wrong}</span>`;
     }).join('');
     const figs = (q.figures || []).filter(f => f.url).map(f => `<img src="${esc(f.url)}" alt="figure">`).join('');
-    const choices = (q.choices || []).map(c => `<div class="choice">${esc(c.label)}. ${displayText(c.text)}</div>`).join('');
+    const choices = (q.choices || []).map(c => `<div class="choice">${esc(c.label)}. ${displayWithFigures(c.text, c.figures || [])}</div>`).join('');
     return `<div class="qcard ${selected.has(q.id) ? 'sel' : ''}" data-id="${esc(q.id)}">
       <div class="qhead">
         <input type="checkbox" ${selected.has(q.id) ? 'checked' : ''} onchange="toggleSelect('${esc(q.id)}',this.checked)">
