@@ -156,10 +156,24 @@ function markdownTablesToHtml(text) {
   return out.join('\n');
 }
 
-// 题干/答案/选项的统一显示文本：先转表格，再包裸 LaTeX（与 pdf-import.html 完全一致）
+// 裸文本转义：题千里出现 $1<x<b$ 时，< 会被浏览器当成标签开头，把后面的内容全吞掉。
+// markdownTablesToHtml 生成的 <table> 是合法 HTML，先占位保护，只转义用户文本里的 & < >。
+function escapeLooseHtml(s) {
+  const tables = [];
+  let out = String(s).replace(/(<table class="md-table">[\s\S]*?<\/table>)/g, m => {
+    tables.push(m);
+    return `\u0001${tables.length - 1}\u0001`;
+  });
+  out = out.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return out.replace(/\u0001(\d+)\u0001/g, (_, n) => tables[Number(n)]);
+}
+
+// 题干/答案/选项的统一显示文本：先转表格，转义裸文本，再包裸 LaTeX（与 pdf-import.html 完全一致）
 function displayText(text) {
   if (!text) return '';
   let s = markdownTablesToHtml(text);
+  // 转义后 $...$ 里的 &lt; 会在 KaTeX 读取 textContent 时还原为 <，公式渲染不受影响
+  s = escapeLooseHtml(s);
   // 压缩 Markdown 段落留下的空行：pre-wrap 下每个 \n\n 都会撑出一整行空白
   s = s.replace(/\n{2,}/g, '\n');
   return wrapBareLatex(s);
