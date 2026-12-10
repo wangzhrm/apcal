@@ -118,10 +118,18 @@
   .img-url-row input { flex: 1; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
   .img-url-row select.fig-target { max-width: 110px; font-size: 11px; }
   .mc-options img { max-width: 100%; max-height: 120px; height: auto; object-fit: contain; }
-  .crop-stage { position: relative; display: inline-block; max-width: 100%; line-height: 0; background: #f3f4f6; overflow: hidden; }
+  .crop-stage { position: relative; display: inline-block; max-width: 100%; line-height: 0; background: #f3f4f6; overflow: visible; }
   .crop-stage img { max-width: 100%; max-height: 56vh; display: block; }
   .crop-sel { position: absolute; border: 2px solid #2563eb; background: rgba(37,99,235,.16); cursor: move; box-sizing: border-box; }
-  .crop-sel::after { content: ''; position: absolute; right: -6px; bottom: -6px; width: 11px; height: 11px; background: #2563eb; cursor: nwse-resize; }
+  .crop-sel .ch { position: absolute; width: 11px; height: 11px; background: #2563eb; border: 1px solid #fff; box-sizing: border-box; z-index: 1; }
+  .crop-sel .ch[data-dir="nw"] { left: -6px; top: -6px; cursor: nwse-resize; }
+  .crop-sel .ch[data-dir="n"]  { left: calc(50% - 5px); top: -6px; cursor: ns-resize; }
+  .crop-sel .ch[data-dir="ne"] { right: -6px; top: -6px; cursor: nesw-resize; }
+  .crop-sel .ch[data-dir="e"]  { right: -6px; top: calc(50% - 5px); cursor: ew-resize; }
+  .crop-sel .ch[data-dir="se"] { right: -6px; bottom: -6px; cursor: nwse-resize; }
+  .crop-sel .ch[data-dir="s"]  { left: calc(50% - 5px); bottom: -6px; cursor: ns-resize; }
+  .crop-sel .ch[data-dir="sw"] { left: -6px; bottom: -6px; cursor: nesw-resize; }
+  .crop-sel .ch[data-dir="w"]  { left: -6px; top: calc(50% - 5px); cursor: ew-resize; }
   .crop-fields label { display: inline-flex; gap: 4px; align-items: center; margin: 0 10px 0 0; font-weight: 500; }
   .crop-fields input { width: 82px; }
 </style>
@@ -218,10 +226,14 @@
 <div id="cropModal" class="modal hidden" onclick="if(event.target===this) closeCropper()">
   <div class="modal-box" style="width:min(820px,94vw)">
     <div class="row"><b>裁剪图片</b><button class="ghost" style="margin-left:auto" onclick="closeCropper()">关闭</button></div>
-    <div class="muted small" style="margin:6px 0">在图上拖动选择要保留的区域（可拖动框内移动、拖右下角缩放），也可直接修改下面的原图坐标。</div>
+    <div class="muted small" style="margin:6px 0">在图上拖动选择要保留的区域；可拖动框内移动，拖四周任意手柄向外/向内缩放，也可直接修改下面的原图坐标。</div>
     <div id="cropStage" class="crop-stage">
       <img id="cropImg" alt="待裁剪图片">
-      <div id="cropSel" class="crop-sel"></div>
+      <div id="cropSel" class="crop-sel">
+        <i class="ch" data-dir="nw"></i><i class="ch" data-dir="n"></i><i class="ch" data-dir="ne"></i>
+        <i class="ch" data-dir="w"></i><i class="ch" data-dir="e"></i>
+        <i class="ch" data-dir="sw"></i><i class="ch" data-dir="s"></i><i class="ch" data-dir="se"></i>
+      </div>
     </div>
     <div class="row crop-fields" style="margin-top:8px;flex-wrap:wrap">
       <label>X <input id="cropX" type="number" min="0" onchange="readCropInputs()"></label>
@@ -229,6 +241,7 @@
       <label>宽 <input id="cropW" type="number" min="1" onchange="readCropInputs()"></label>
       <label>高 <input id="cropH" type="number" min="1" onchange="readCropInputs()"></label>
       <button class="small" type="button" onclick="resetCrop()">全选</button>
+      <button class="small" type="button" onclick="clearCropSelection()">重新框选</button>
     </div>
     <div id="cropMsg" class="small" style="color:#c33;margin-top:6px"></div>
     <div class="row" style="margin-top:10px">
@@ -1103,11 +1116,20 @@ function resetCrop() {
   cropCtx.sel = { x: 0, y: 0, w: cropCtx.natW, h: cropCtx.natH };
   syncCropUi();
 }
+// 清空选区后再在图上拖动，可框出任意大小的新区域（比原选区更大也可以）
+function clearCropSelection() {
+  if (!cropCtx) return;
+  cropCtx.sel = null;
+  $('#cropSel').style.display = 'none';
+  ['cropX', 'cropY', 'cropW', 'cropH'].forEach(id => { $('#' + id).value = ''; });
+}
 function syncCropUi() {
   const c = cropCtx;
-  if (!c || !c.sel || !c.natW) return;
-  const kx = c.dispW / c.natW, ky = c.dispH / c.natH;
+  if (!c || !c.natW) return;
   const box = $('#cropSel');
+  if (!c.sel) { box.style.display = 'none'; return; }
+  box.style.display = 'block';
+  const kx = c.dispW / c.natW, ky = c.dispH / c.natH;
   box.style.left = (c.sel.x * kx) + 'px';
   box.style.top = (c.sel.y * ky) + 'px';
   box.style.width = Math.max(2, c.sel.w * kx) + 'px';
@@ -1141,30 +1163,51 @@ function bindCropDrag() {
   if (stage._cropBound) return;
   stage._cropBound = true;
   stage.addEventListener('mousedown', e => {
-    if (!cropCtx || !cropCtx.sel) return;
-    const p = cropPoint(e), s = cropCtx.sel;
+    if (!cropCtx || !cropCtx.natW) return;
+    const p = cropPoint(e);
+    if (!cropCtx.sel) {
+      // 清空选区后，任意拖动都创建新选区
+      cropCtx.drag = { mode: 'new', sx: p.x, sy: p.y };
+      e.preventDefault();
+      return;
+    }
+    const s = cropCtx.sel;
+    const handle = e.target && e.target.classList && e.target.classList.contains('ch') ? e.target.dataset.dir : '';
     const kx = cropCtx.dispW / cropCtx.natW, ky = cropCtx.dispH / cropCtx.natH;
     const nearBr = Math.abs(p.x - (s.x + s.w)) < 14 / kx && Math.abs(p.y - (s.y + s.h)) < 14 / ky;
     const inside = p.x >= s.x && p.x <= s.x + s.w && p.y >= s.y && p.y <= s.y + s.h;
-    cropCtx.drag = { mode: nearBr ? 'resize' : (inside ? 'move' : 'new'), sx: p.x, sy: p.y, orig: { ...s } };
+    let mode = 'new', dir = '';
+    if (handle) { mode = 'resize'; dir = handle; }
+    else if (nearBr) { mode = 'resize'; dir = 'se'; }
+    else if (inside) mode = 'move';
+    cropCtx.drag = { mode, dir, sx: p.x, sy: p.y, orig: { ...s } };
     e.preventDefault();
   });
   document.addEventListener('mousemove', e => {
     const c = cropCtx;
     if (!c || !c.drag || !c.natW) return;
-    const p = cropPoint(e), d = c.drag, s = c.sel;
+    const p = cropPoint(e), d = c.drag;
     if (d.mode === 'move') {
+      const s = c.sel;
       s.x = cropClamp(d.orig.x + p.x - d.sx, 0, c.natW - d.orig.w);
       s.y = cropClamp(d.orig.y + p.y - d.sy, 0, c.natH - d.orig.h);
-    } else if (d.mode === 'resize') {
-      s.w = cropClamp(d.orig.w + p.x - d.sx, 1, c.natW - d.orig.x);
-      s.h = cropClamp(d.orig.h + p.y - d.sy, 1, c.natH - d.orig.y);
+    } else if (d.mode === 'resize' && d.dir) {
+      // 八个方向都可向外拖：改的是对应边，另一条边不动，因此选区能变大
+      const o = d.orig;
+      const dx = p.x - d.sx, dy = p.y - d.sy;
+      let x1 = o.x, y1 = o.y, x2 = o.x + o.w, y2 = o.y + o.h;
+      if (d.dir.indexOf('w') >= 0) x1 = cropClamp(o.x + dx, 0, x2 - 1);
+      if (d.dir.indexOf('e') >= 0) x2 = cropClamp(o.x + o.w + dx, x1 + 1, c.natW);
+      if (d.dir.indexOf('n') >= 0) y1 = cropClamp(o.y + dy, 0, y2 - 1);
+      if (d.dir.includes('s')) y2 = cropClamp(o.y + o.h + dy, y1 + 1, c.natH);
+      c.sel = { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
     } else {
+      if (!c.sel) c.sel = { x: 0, y: 0, w: 1, h: 1 };
       const x1 = cropClamp(Math.min(d.sx, p.x), 0, c.natW - 1);
       const y1 = cropClamp(Math.min(d.sy, p.y), 0, c.natH - 1);
       const x2 = cropClamp(Math.max(d.sx, p.x), 0, c.natW);
       const y2 = cropClamp(Math.max(d.sy, p.y), 0, c.natH);
-      s.x = x1; s.y = y1; s.w = Math.max(1, x2 - x1); s.h = Math.max(1, y2 - y1);
+      c.sel = { x: x1, y: y1, w: Math.max(1, x2 - x1), h: Math.max(1, y2 - y1) };
     }
     syncCropUi();
   });
