@@ -447,11 +447,15 @@ function displayText(text) {
 // 题干/答案共用：按 [[FIGn]] 就地插图，未引用的图附在末尾
 function renderWithFigures(text, figures, graphPrefix) {
   const list = Array.isArray(figures) ? figures : [];
-  const figHtml = (f, j) => `
-    <div>
-      ${f.url ? `<img src="${esc(f.url)}" alt="figure" />` : ''}
-      ${f.codeSpec?.expressions ? `<div id="${graphPrefix}-${j}" class="graph"></div>` : ''}
-    </div>`;
+  // 只有真正加载了 Desmos 才渲染函数图占位框；否则 codeSpec 只当作元数据，
+  // 图片仍由识别时裁下来的 f.url 显示，避免出现一个空的大方框
+  const desmosReady = typeof window !== 'undefined' && !!window.Desmos;
+  const figHtml = (f, j) => {
+    const img = f.url ? `<img src="${esc(f.url)}" alt="figure" />` : '';
+    const graph = (desmosReady && f.codeSpec?.expressions)
+      ? `<div id="${graphPrefix}-${j}" class="graph"></div>` : '';
+    return img || graph ? `<div>${img}${graph}</div>` : '';
+  };
   let html = displayText(text);
   const used = new Set();
   html = html.replace(/\[\[FIG(\d+)\]\]/g, (_, n) => {
@@ -460,7 +464,8 @@ function renderWithFigures(text, figures, graphPrefix) {
     used.add(j);
     return figHtml(list[j], j);
   });
-  const leftover = list.map((f, j) => ({ f, j })).filter(({ j }) => !used.has(j));
+  const leftover = list.map((f, j) => ({ f, j }))
+    .filter(({ f, j }) => !used.has(j) && (f.url || (desmosReady && f.codeSpec?.expressions)));
   if (leftover.length) html += '<div class="figs">' + leftover.map(({ f, j }) => figHtml(f, j)).join('') + '</div>';
   return html;
 }
