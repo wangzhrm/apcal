@@ -226,7 +226,11 @@
 <div id="cropModal" class="modal hidden" onclick="if(event.target===this) closeCropper()">
   <div class="modal-box" style="width:min(820px,94vw)">
     <div class="row"><b>裁剪图片</b><button class="ghost" style="margin-left:auto" onclick="closeCropper()">关闭</button></div>
-    <div class="muted small" style="margin:6px 0">在图上拖动选择要保留的区域；可拖动框内移动，拖四周任意手柄向外/向内缩放，也可直接修改下面的原图坐标。</div>
+    <div class="muted small" style="margin:6px 0">下方显示的是<b>整张原图</b>，蓝色框标出当前截取范围。可拖动框内移动，拖四边/四角手柄向外扩大或向内缩小；坐标框显示的是相对原图的范围。</div>
+    <div class="row" style="margin:6px 0;flex-wrap:wrap">
+      <label style="flex:1;min-width:260px">原图 URL <input id="cropSourceUrl" type="text" placeholder="整张原图的公开链接" style="width:100%"></label>
+      <button class="small" type="button" onclick="reloadCropSource()">加载原图</button>
+    </div>
     <div id="cropStage" class="crop-stage">
       <img id="cropImg" alt="待裁剪图片">
       <div id="cropSel" class="crop-sel">
@@ -958,7 +962,7 @@ function imageBlockHtml(containerId, label, targets) {
   return `<label>${esc(label)}</label><div id="${containerId}"></div>` +
     `<button class="ghost small" type="button" onclick="addImageUrlRow('${containerId}')">+ 添加图片</button>`;
 }
-function addImageUrlRow(containerId, url = '', keepNoUrl = false, orig = '', target = 'stem') {
+function addImageUrlRow(containerId, url = '', keepNoUrl = false, orig = '', target = 'stem', fig = null) {
   const box = document.getElementById(containerId);
   if (!box) return;
   const targets = imageRowTargets[containerId] || [];
@@ -968,7 +972,9 @@ function addImageUrlRow(containerId, url = '', keepNoUrl = false, orig = '', tar
   const targetSel = targets.length > 1
     ? `<select class="fig-target" title="这张图放到哪里">${targets.map(t => `<option value="${esc(t.value)}" ${t.value === target ? 'selected' : ''}>${esc(t.label)}</option>`).join('')}</select>`
     : '';
-  row.innerHTML = `<input class="image-url" type="text" placeholder="https://…" value="${esc(url)}" data-original="${esc(url)}" data-keep="${keepNoUrl ? '1' : '0'}">` +
+  const sourceUrl = (fig && fig.sourceUrl) || '';
+  const bbox = (fig && Array.isArray(fig.bbox) && fig.bbox.length === 4) ? JSON.stringify(fig.bbox) : '';
+  row.innerHTML = `<input class="image-url" type="text" placeholder="https://…" value="${esc(url)}" data-original="${esc(url)}" data-keep="${keepNoUrl ? '1' : '0'}" data-source-url="${esc(sourceUrl)}" data-bbox="${esc(bbox)}">` +
     targetSel +
     `<button class="ghost small" type="button" onclick="openCropper(this.parentElement)">裁剪</button>` +
     `<button class="ghost small" type="button" onclick="this.parentElement.remove()">删除</button>`;
@@ -981,8 +987,15 @@ function fillImageRows(containerId, figures, opts = {}) {
   (figures || []).forEach((f, j) => addImageUrlRow(
     containerId, f.url || '',
     !!(f.codeSpec && f.codeSpec.expressions && !f.url && !f.fileID),
-    j, opts.target || 'stem'));
+    j, opts.target || 'stem', f));
   if (!(figures || []).length) addImageUrlRow(containerId, '', false, '', opts.target || 'stem');
+}
+function parseDatasetBbox(v) {
+  if (!v) return null;
+  try {
+    const a = JSON.parse(v);
+    return Array.isArray(a) && a.length === 4 ? a : null;
+  } catch (e) { return null; }
 }
 function collectImageRows(containerId, oldFigures, withTargets = false) {
   const box = document.getElementById(containerId);
@@ -1001,7 +1014,9 @@ function collectImageRows(containerId, oldFigures, withTargets = false) {
       return null;
     }
     const unchanged = inp.dataset.original && url === inp.dataset.original;
-    return { orig, target, fig: { ...base, url, fileID: unchanged ? (base.fileID || '') : '' } };
+    const sourceUrl = inp.dataset.sourceUrl || '';
+    const bbox = parseDatasetBbox(inp.dataset.bbox);
+    return { orig, target, fig: { ...base, url, fileID: unchanged ? (base.fileID || '') : '', sourceUrl, bbox: bbox || base.bbox } };
   }).filter(Boolean);
 }
 function figureIndexMap(rows) {
@@ -1091,20 +1106,48 @@ function openCropper(row) {
   const inp = row.querySelector('input.image-url');
   const url = ((inp && inp.value) || '').trim();
   if (!url) { alert('请先填入图片 URL'); return; }
-  cropCtx = { row, url, sel: null, drag: null };
+  const sourceUrl = (inp.dataset.sourceUrl || '').trim();
+  // 旧数据没有原图 URL 时，bbox 是相对整页的，不能套在当前小图上
+  const bbox = sourceUrl ? parseDatasetBbox(inp.dataset.bbox) : null;
+  cropCtx = { row, url, sourceUrl, bbox, sel: null, drag: null };
   $('#cropMsg').textContent = '';
+  $('#cropSourceUrl').value = sourceUrl || url;
   // 必须先显示弹窗再加载图片，否则隐藏元素 clientWidth=0 会导致裁剪框坐标除零
   $('#cropModal').classList.remove('hidden');
+  loadCropImage(sourceUrl || url, bbox);
+}
+// 始终显示整张原图；bbox 存在时用它还原蓝色选区（0-1000 归一化坐标）
+function loadCropImage(url, bbox) {
+  if (!cropCtx) return;
+  cropCtx.bbox = bbox || null;
   const img = $('#cropImg');
   img.onload = () => {
+    if (!cropCtx) return;
     cropCtx.natW = img.naturalWidth; cropCtx.natH = img.naturalHeight;
     cropCtx.dispW = img.clientWidth; cropCtx.dispH = img.clientHeight;
-    resetCrop();
+    if (cropCtx.bbox) {
+      const b = cropCtx.bbox;
+      const x1 = cropClamp(b[0] / 1000 * cropCtx.natW, 0, cropCtx.natW - 1);
+      const y1 = cropClamp(b[1] / 1000 * cropCtx.natH, 0, cropCtx.natH - 1);
+      const x2 = cropClamp(b[2] / 1000 * cropCtx.natW, x1 + 1, cropCtx.natW);
+      const y2 = cropClamp(b[3] / 1000 * cropCtx.natH, y1 + 1, cropCtx.natH);
+      cropCtx.sel = { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
+      syncCropUi();
+    } else {
+      resetCrop();
+    }
     bindCropDrag();
   };
-  img.onerror = () => { alert('图片加载失败，请检查 URL'); closeCropper(); };
+  img.onerror = () => { alert('图片加载失败，请检查原图 URL'); };
   img.removeAttribute('src');
   img.src = url;
+}
+function reloadCropSource() {
+  if (!cropCtx) return;
+  const v = $('#cropSourceUrl').value.trim() || cropCtx.url;
+  cropCtx.sourceUrl = v;
+  $('#cropMsg').textContent = '';
+  loadCropImage(v, null);
 }
 function closeCropper() {
   $('#cropModal').classList.add('hidden');
@@ -1222,11 +1265,14 @@ async function applyCrop() {
   ];
   $('#cropMsg').textContent = '正在裁剪并上传到 CloudBase…';
   try {
-    const r = await call('apCropFigure', { url: cropCtx.url, bbox });
+    // 从整张原图裁剪，而不是从上一版裁下来的小图裁剪
+    const r = await call('apCropFigure', { url: cropCtx.sourceUrl || cropCtx.url, bbox });
     const inp = cropCtx.row.querySelector('input.image-url');
     inp.value = r.url;
     inp.dataset.original = '';
     inp.dataset.keep = '0';
+    if (cropCtx.sourceUrl) inp.dataset.sourceUrl = cropCtx.sourceUrl;
+    inp.dataset.bbox = JSON.stringify(bbox);
     log(`图片已裁剪：${r.width}×${r.height}`);
     closeCropper();
   } catch (e) {
