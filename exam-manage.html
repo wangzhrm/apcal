@@ -8,7 +8,7 @@
 <meta http-equiv="Expires" content="0">
 <title>AP Calculus · 学生与组卷管理</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-<link rel="stylesheet" href="exam-style.css?v=20261209d">
+<link rel="stylesheet" href="exam-style.css?v=20261210a">
 <style>
   /* 组卷预览弹窗 */
   .pv-wrap { max-width: 940px; }
@@ -23,9 +23,9 @@
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
 <script src="https://static.cloudbase.net/cloudbase-js-sdk/3.11.2/cloudbase.full.js"></script>
-<script src="admin-gate.js?v=20261209d"></script>
+<script src="admin-gate.js?v=20261210a"></script>
 <script src="qfont.js?v=20261209a"></script>
-<script src="exam-lib.js?v=20261209d"></script>
+<script src="exam-lib.js?v=20261210a"></script>
 </head>
 <body>
 <header>
@@ -137,7 +137,12 @@
         <label><input type="radio" name="scope" value="section" onchange="onScopeChange()"> 按节</label>
         <select id="chapterSel" disabled onchange="onChapterChange()"></select>
         <select id="sectionSel" disabled></select>
-        <select id="sourceSel"><option value="">全部来源</option></select>
+        <select id="sourceSel" onchange="loadPdfFiles()"><option value="">全部来源</option></select>
+      </div>
+      <div class="row">
+        <span class="small muted">PDF 文件：</span>
+        <select id="fileSel"><option value="">全部PDF文件</option><option value="unassigned">无PDF文件</option></select>
+        <span class="small muted">下拉选项随章/节/来源/分区自动收窄，与「题库」页一致</span>
       </div>
       <div class="row">
         <span class="small muted">AP 分区：</span>
@@ -179,6 +184,7 @@
 let outline = [], students = [], pool = [], stats = {}, editingId = null, selected = new Set();
 // selected 只存 id；selectedQuestions 缓存题目详情，保证换一批筛选条件后仍能统计/预览之前选的题
 let selectedQuestions = new Map();
+let pdfLoadSeq = 0, poolLoaded = false;
 const PART_ORDER = ['1A', '1B', '2A', '2B'];
 const PART_LABEL = { '1A': 'Section I, Part A', '1B': 'Section I, Part B', '2A': 'Section II, Part A', '2B': 'Section II, Part B' };
 const $ = s => document.querySelector(s);
@@ -203,11 +209,47 @@ function onScopeChange() {
   $('#chapterSel').disabled = s === 'all';
   $('#sectionSel').disabled = s !== 'section';
   if (s !== 'all') { onChapterChange(); }
+  else loadPdfFiles();
 }
 function onChapterChange() {
   const cid = $('#chapterSel').value;
   const ch = outline.find(c => c.id === cid);
   $('#sectionSel').innerHTML = (ch ? ch.sections : []).map(s => `<option value="${esc(s.id)}">${esc(s.no)} ${esc(s.title_zh)}</option>`).join('');
+  loadPdfFiles();
+}
+// PDF 文件下拉：用与「题库」页相同的 apListQuestions 条件收窄选项
+// 不能用当前文件自身作为条件，否则换选时其他 PDF 会消失
+async function loadPdfFiles() {
+  const sel = $('#fileSel');
+  if (!sel) return false;
+  const seq = ++pdfLoadSeq;
+  const prev = sel.value;
+  const scope = document.querySelector('input[name=scope]:checked').value;
+  const params = { limit: 1 };
+  if (scope !== 'all' && $('#chapterSel').value) params.chapterId = $('#chapterSel').value;
+  if (scope === 'section' && $('#sectionSel').value) params.sectionId = $('#sectionSel').value;
+  const src = $('#sourceSel').value;
+  if (src) params.sourceId = src;
+  const parts = selectedParts();
+  if (parts.length === 1) params.examPart = parts[0];
+  try {
+    const { sourceFiles } = await call('apListQuestions', params);
+    if (seq !== pdfLoadSeq) return false;
+    sel.innerHTML = '<option value="">全部PDF文件</option><option value="unassigned">无PDF文件</option>' +
+      (sourceFiles || []).map(f => `<option value="${esc(f.id)}">${esc(f.filename)}${f.count ? `（${f.count}题）` : ''}</option>`).join('');
+    if (prev && Array.from(sel.options).some(o => o.value === prev)) {
+      sel.value = prev;
+      return false;
+    }
+    if (prev) {
+      sel.value = '';
+      if (poolLoaded) await loadPool();
+      return true;
+    }
+  } catch (e) {
+    console.warn('PDF 文件列表加载失败', e);
+  }
+  return false;
 }
 function onModeChange() {
   const m = document.querySelector('input[name=gmode]:checked').value;
@@ -309,6 +351,8 @@ function currentScope() {
   if (s === 'section') { out.chapterIds = [$('#chapterSel').value]; out.sectionIds = [$('#sectionSel').value]; }
   const src = $('#sourceSel').value;
   if (src) out.sourceIds = [src];
+  const file = $('#fileSel').value;
+  if (file) out.sourceFileIds = [file];
   return out;
 }
 async function loadPool() {
@@ -320,6 +364,7 @@ async function loadPool() {
       studentIds: selectedStudents(),
     });
     pool = r.questions; stats = r.stats || {};
+    poolLoaded = true;
     renderPool();
   } catch (e) { $('#poolBox').innerHTML = '<div style="color:var(--red)">' + esc(e.message) + '</div>'; }
 }
@@ -344,6 +389,7 @@ function renderPool() {
         <span class="badge ${q.type === 'mc' ? 'mc' : 'frq'}">${q.type === 'mc' ? 'MCQ' : 'FRQ'}</span>
         <span class="badge">${esc(q.examPart)}</span>
         ${q.sourceName ? `<span class="badge">来源：${esc(q.sourceName)}</span>` : ''}
+        ${q.fileName ? `<span class="badge" title="识别自 PDF：${esc(q.fileName)}">PDF：${esc(q.fileName)}</span>` : ''}
         <span class="stats">${st}</span>
       </div>
       <div class="rendered">${displayText(q.stem)}</div>
@@ -399,6 +445,7 @@ function renderPreview() {
         <span class="num">#${esc(q.number)}</span>
         <span class="badge ${q.type === 'mc' ? 'mc' : 'frq'}">${q.type === 'mc' ? 'MCQ' : 'FRQ'}</span>
         ${q.sourceName ? `<span class="badge">来源：${esc(q.sourceName)}</span>` : ''}
+        ${q.fileName ? `<span class="badge">PDF：${esc(q.fileName)}</span>` : ''}
         <span class="muted small">建议 ${minutesFor(q)} 分钟</span>
         <button class="small danger" onclick="pvRemoveOne('${esc(q.id)}')">移除</button>
         <div class="rendered">${displayText(q.stem)}</div>
@@ -485,6 +532,8 @@ async function applyCopiedPaper() {
   $$('.part').forEach(c => { c.checked = parts.length ? parts.includes(c.value) : true; });
   if (sc.type) $('#typeSel').value = sc.type;
   if (sc.calculator) $('#calcSel').value = sc.calculator;
+  await loadPdfFiles();
+  if (sc.sourceFileIds && sc.sourceFileIds.length) $('#fileSel').value = sc.sourceFileIds[0];
 
   setRadio('gmode', state.mode || 'manual');
   onModeChange();
@@ -526,6 +575,7 @@ async function init() {
     $('#sourceSel').innerHTML = '<option value="">全部来源</option>' +
       (src.sources || []).map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');
     onChapterChange(); onScopeChange(); onModeChange();
+    await loadPdfFiles();
     renderStudents();
     refreshTiming();
     try { await applyCopiedPaper(); } catch (e) { toast('载入复制试卷失败：' + e.message); }
