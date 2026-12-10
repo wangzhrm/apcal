@@ -8,7 +8,7 @@
 <meta http-equiv="Expires" content="0">
 <title>AP Calculus · 学生与组卷管理</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-<link rel="stylesheet" href="exam-style.css?v=20261210a">
+<link rel="stylesheet" href="exam-style.css?v=20261210b">
 <style>
   /* 组卷预览弹窗 */
   .pv-wrap { max-width: 940px; }
@@ -23,9 +23,9 @@
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
 <script src="https://static.cloudbase.net/cloudbase-js-sdk/3.11.2/cloudbase.full.js"></script>
-<script src="admin-gate.js?v=20261210a"></script>
+<script src="admin-gate.js?v=20261210b"></script>
 <script src="qfont.js?v=20261209a"></script>
-<script src="exam-lib.js?v=20261210a"></script>
+<script src="exam-lib.js?v=20261210b"></script>
 </head>
 <body>
 <header>
@@ -197,6 +197,16 @@ function toast(msg) {
 function copyText(t) {
   navigator.clipboard.writeText(t).then(() => toast('已复制')).catch(() => toast('复制失败，请手动选中'));
 }
+// exam-lib.js 的 call() 固定调用 apExamSystem；PDF 文件列表在独立的 apListQuestions 云函数里，
+// 必须直连，否则会被当成未知 action 返回 error，下拉就只剩默认的「无PDF文件」。
+async function callListQuestions(params) {
+  await ensureLogin();
+  const res = await app.callFunction({ name: 'apListQuestions', data: params });
+  const out = res && res.result;
+  if (!out) throw new Error('云函数无返回');
+  if (out.error) throw new Error(out.error);
+  return out;
+}
 function showTab(which) {
   $('#viewStudent').classList.toggle('hidden', which !== 'student');
   $('#viewPaper').classList.toggle('hidden', which !== 'paper');
@@ -233,7 +243,7 @@ async function loadPdfFiles() {
   const parts = selectedParts();
   if (parts.length === 1) params.examPart = parts[0];
   try {
-    const { sourceFiles } = await call('apListQuestions', params);
+    const { sourceFiles } = await callListQuestions(params);
     if (seq !== pdfLoadSeq) return false;
     sel.innerHTML = '<option value="">全部PDF文件</option><option value="unassigned">无PDF文件</option>' +
       (sourceFiles || []).map(f => `<option value="${esc(f.id)}">${esc(f.filename)}${f.count ? `（${f.count}题）` : ''}</option>`).join('');
