@@ -8,13 +8,13 @@
 <meta http-equiv="Expires" content="0">
 <title>AP Calculus · 阅卷与分析</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-<link rel="stylesheet" href="exam-style.css?v=20261209d">
+<link rel="stylesheet" href="exam-style.css?v=20261214a">
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
 <script src="https://static.cloudbase.net/cloudbase-js-sdk/3.11.2/cloudbase.full.js"></script>
-<script src="admin-gate.js?v=20261209d"></script>
+<script src="admin-gate.js?v=20261214a"></script>
 <script src="qfont.js?v=20261207a"></script>
-<script src="exam-lib.js?v=20261209d"></script>
+<script src="exam-lib.js?v=20261214a"></script>
 </head>
 <body>
 <header>
@@ -254,43 +254,71 @@ async function pickAttempt(id) {
     renderDetail();
   } catch (e) { toast(e.message); }
 }
+function fmtNum(n) {
+  const v = Number(n) || 0;
+  return Number.isInteger(v) ? String(v) : (Math.round(v * 100) / 100).toString();
+}
 function renderDetail() {
   if (!detail) return;
   const d = detail;
-  const total = d.scores.reduce((n, s) => n + Number(s.points), 0);
-  const max = d.scores.reduce((n, s) => n + Number(s.max_points), 0);
+  const total = d.scores.reduce((n, s) => n + (Number(s.points) || 0), 0);
+  const max = d.scores.reduce((n, s) => n + (Number(s.maxPoints) || 0), 0);
   const pct = max ? (total / max * 100).toFixed(1) : '0.0';
   const head = `
     <div class="row"><b>${esc(d.student.displayName)}</b><span class="muted small">${esc(d.student.username)}</span></div>
     <div class="small muted">提交：${fmtTime(d.attempt.submittedAt)} · 用时 ${Math.round((d.attempt.durationSeconds || 0) / 60)} 分钟</div>
-    <div class="scorebar"><span class="big">${total}</span><span>/ ${max} 分</span><span class="badge ok">${pct}%</span></div>
+    <div class="scorebar"><span class="big">${fmtNum(total)}</span><span>/ ${fmtNum(max)} 分</span><span class="badge ok">${pct}%</span>
+      <span class="muted small" style="margin-left:auto">计分：选择题 ${fmtNum(1.19)} 分/题 · 解答题 ${fmtNum(8.4)} 分/题</span></div>
     <div class="row">
       <button class="small" onclick="regrade()">重新批改全部</button>
       <button class="small primary" onclick="makeFeedback()">生成反馈链接</button>
     </div>
     <div id="fbBox" class="hidden"></div>`;
   const cards = d.questions.map((q, i) => {
-    const s = d.scores.find(x => x.questionId === q.id) || { points: 0, maxPoints: q.type === 'mc' ? 1 : 9, gradeSource: '', feedback: '' };
-    const got = Number(s.points), mx = Number(s.maxPoints) || 1;
+    const s = d.scores.find(x => x.questionId === q.id) || { points: 0, maxPoints: q.type === 'mc' ? 1.19 : 8.4, gradeSource: '', feedback: '' };
+    const got = Number(s.points) || 0, mx = Number(s.maxPoints) || (q.type === 'mc' ? 1.19 : 8.4);
     const ans = d.answers[q.id];
+    const studentLetter = String(ans || '').replace(/[^A-Da-d]/g, '').toUpperCase();
+    const correctLetter = String(s.correctAnswer || '').replace(/[^A-Da-d]/g, '').toUpperCase();
     const photoAns = q.type === 'frq' && isPhotoAnswer(ans);
-    const choiceText = (q.choices || []).find(c => c.label === String(ans || '').replace(/[^A-Da-d]/g, '').toUpperCase());
-    const shownAns = q.type === 'mc' ? ((ans || '—') + (choiceText ? '. ' + choiceText.text : '')) : (photoAns ? '' : (ans || '（空白）'));
     const stemHtml = displayWithFigures(q.stem, q.figures || []);
+    // 按学生端原样展示题目：题干 + 全部选项，并标注学生所选与正确答案
+    let optsHtml = '';
+    if (q.type === 'mc') {
+      optsHtml = `<div class="rv-opts">` + (q.choices || []).map(c => {
+        const lab = c.label || 'A';
+        const picked = lab === studentLetter, right = lab === correctLetter;
+        const cls = ['rv-opt'] + (picked ? ['picked'] : []) + (right ? ['right'] : []);
+        const tags = (picked ? '<span class="rv-tag stu">学生所选</span>' : '') +
+                     (right ? '<span class="rv-tag cor">正确答案</span>' : '');
+        return `<div class="${cls.join(' ')}"><span class="ltr">${esc(lab)}</span>` +
+          `<span class="rendered" style="display:inline-block;flex:1">${displayWithFigures(c.text, c.figures || [])}</span>${tags}</div>`;
+      }).join('') + `</div>`;
+    }
+    // 正确答案编辑器：选择题用 A-D 下拉，解答题用文本框
+    const caInput = q.type === 'mc'
+      ? `<select id="ca-${esc(s.id)}" class="small" style="width:auto">` +
+          ['A','B','C','D'].map(x => `<option value="${x}" ${x === correctLetter ? 'selected' : ''}>${x}</option>`).join('') + `</select>`
+      : `<input type="text" id="ca-${esc(s.id)}" value="${esc(s.correctAnswer || '')}" style="width:min(460px,62%)" placeholder="参考答案文本">`;
+    const ansShown = q.type === 'mc' ? (studentLetter || '—') : (photoAns ? '' : (ans || '（空白）'));
     return `<div class="qcard">
       <div class="row">
         <b>第 ${i + 1} 题</b>
         <span class="badge ${q.type === 'mc' ? 'mc' : 'frq'}">${q.type === 'mc' ? 'MCQ' : 'FRQ'}</span>
         <span class="badge">${esc(q.examPart)}</span>
-        <span class="badge ${got + 1e-9 >= mx ? 'ok' : 'bad'}">${got} / ${mx}</span>
+        <span class="badge ${got + 1e-9 >= mx ? 'ok' : 'bad'}">${fmtNum(got)} / ${fmtNum(mx)}</span>
         <span class="muted small">${s.gradeSource === 'ai' ? 'AI 初评' : s.gradeSource === 'teacher' ? '老师修改' : '自动判定'}</span>
       </div>
       <div class="rendered">${stemHtml}</div>
-      <div class="small"><b>正确答案：</b><span class="rendered" style="display:inline-block;padding:4px 8px">${displayText(q.type === 'mc' ? (s.correctAnswer || '—') : (s.correctAnswer || '（见参考答案）'))}</span></div>
-      <div class="small"><b>学生答案：</b>${photoAns ? answerPhotoHtml(ans) : `<span class="rendered" style="display:inline-block;padding:4px 8px">${displayText(shownAns)}</span>`}</div>
+      ${optsHtml}
+      <div class="small"><b>学生答案：</b>${photoAns ? answerPhotoHtml(ans) : `<span class="rendered" style="display:inline-block;padding:4px 8px">${displayText(ansShown)}</span>`}</div>
+      <div class="small rv-ca-row"><b>正确答案：</b>${caInput}
+        <button class="small" onclick="saveCorrectAnswer('${esc(s.id)}')">保存答案</button>
+        <span class="muted small">${q.type === 'mc' ? '改答案后按新答案自动重判本题得分' : '改答案不改分，解答题分数仍由老师手动给'}</span>
+      </div>
       <div class="row">
         <span class="small">得分</span>
-        <input type="number" step="0.5" min="0" max="${mx}" value="${got}" id="score-${esc(s.id)}" style="width:70px">
+        <input type="number" step="0.01" min="0" max="${mx}" value="${got}" id="score-${esc(s.id)}" style="width:76px">
         <button class="small" onclick="saveScore('${esc(s.id)}')">保存分数</button>
         ${q.type === 'frq' ? `<button class="small" onclick="regradeFrq('${esc(s.id)}')">AI 重新批改</button>` : ''}
       </div>
@@ -299,6 +327,15 @@ function renderDetail() {
   }).join('');
   $('#detailBox').innerHTML = head + cards;
   $$('#detailBox .rendered').forEach(el => { if (window.renderMath) renderMath(el); });
+}
+async function saveCorrectAnswer(sid) {
+  const el = document.getElementById('ca-' + sid);
+  if (!el) return;
+  const answer = el.value;
+  if (!String(answer || '').trim() && !confirm('正确答案为空，确定要清空吗？')) return;
+  toast('保存中…');
+  try { await call('setCorrectAnswer', { scoreId: sid, answer, attemptId: currentAttempt }); toast('已保存并按新答案判分'); }
+  catch (e) { toast(e.message); }
 }
 function $$(s) { return Array.from(document.querySelectorAll(s)); }
 async function saveScore(sid) {
