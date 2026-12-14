@@ -136,6 +136,18 @@ tr:hover td { background: #fafcff; }
 .opt:hover { background: #f5f9ff; }
 .opt.sel { border-color: var(--blue); background: #eef5ff; }
 .opt .ltr { display: inline-block; border: 1px solid #8494a8; border-radius: 50%; width: 18px; height: 18px; text-align: center; line-height: 16px; margin-right: 7px; font-size: 11px; }
+/* 阅卷详情：按学生原样展示选项，并标注学生所选 / 正确答案 */
+.rv-opts { margin: 7px 0; }
+.rv-opt { display: flex; align-items: flex-start; gap: 0; border: 1px solid #d3dbe7; border-radius: 5px; padding: 5px 9px; margin: 5px 0; background: #fff; }
+.rv-opt .ltr { flex: none; display: inline-block; border: 1px solid #8494a8; border-radius: 50%; width: 18px; height: 18px; text-align: center; line-height: 16px; margin-right: 9px; font-size: 11px; }
+.rv-opt.picked { border-color: var(--blue); background: #eef5ff; }
+.rv-opt.picked .ltr { background: var(--blue); color: #fff; border-color: var(--blue); }
+.rv-opt.right { border-color: var(--green); background: var(--green-soft); }
+.rv-opt.right .ltr { background: var(--green); color: #fff; border-color: var(--green); }
+.rv-tag { flex: none; margin-left: 8px; font-size: 10px; padding: 1px 6px; border-radius: 9px; white-space: nowrap; }
+.rv-tag.stu { background: var(--blue-soft); color: var(--blue); }
+.rv-tag.cor { background: var(--green-soft); color: var(--green); }
+.rv-ca-row { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin: 6px 0; }
 .frq-tabs { display: flex; gap: 6px; margin-bottom: 7px; }
 .frq-tabs button { background: #f1f5f9; border: 1px solid #cdd5e0; border-radius: 5px; padding: 3px 10px; cursor: pointer; color: #445; }
 .frq-tabs button.on { background: #2563eb; border-color: #2563eb; color: #fff; }
