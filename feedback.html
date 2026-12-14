@@ -8,11 +8,11 @@
 <meta http-equiv="Expires" content="0">
 <title>AP Practice Test · 反馈</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-<link rel="stylesheet" href="exam-style.css?v=20261214c">
+<link rel="stylesheet" href="exam-style.css?v=20261214d">
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
 <script src="https://static.cloudbase.net/cloudbase-js-sdk/3.11.2/cloudbase.full.js"></script>
-<script src="exam-lib.js?v=20261214c"></script>
+<script src="exam-lib.js?v=20261214d"></script>
 </head>
 <body>
 <div id="loginView" class="intro loginbox">
@@ -92,7 +92,7 @@ function render(d) {
       <div class="rendered">${stemHtml}</div>
       ${optsHtml}
       <div class="small"><b>你的答案：</b>${photoAns ? answerPhotoHtml(ans) : `<span class="rendered" style="display:inline-block;padding:4px 8px">${displayText(ansShown)}</span>`}</div>
-      ${q.type === 'frq' ? `<div class="small"><b>参考答案：</b><span class="rendered" style="display:inline-block;padding:4px 8px">${displayText(s.correctAnswer || '见参考答案')}</span></div>` : ''}
+      ${q.type === 'frq' ? `<div class="rv-frq-answer"><div class="small"><b>参考答案：</b></div><div class="rendered rv-answer-view">${displayWithFigures((q.answerText != null && String(q.answerText).trim()) ? q.answerText : (s.correctAnswer || ''), q.answerFigures || []) || '<span class="muted">（见参考答案）</span>'}</div></div>` : ''}
       ${q.type === 'frq' && s.feedback ? `<div class="small muted" style="margin-top:6px">老师点评：${esc(s.feedback)}</div>` : ''}
     </div>`;
   }).join('');
