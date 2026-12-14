@@ -149,7 +149,7 @@ tr:hover td { background: #fafcff; }
 .rv-tag.cor { background: var(--green-soft); color: var(--green); }
 .rv-ca-row { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin: 6px 0; }
 .rv-frq-answer { margin: 8px 0; padding: 8px 10px; background: var(--green-soft); border-left: 3px solid var(--green); border-radius: 5px; }
-.rv-answer-view { margin-top: 6px; line-height: 1.6; max-height: 320px; overflow: auto; }
+.rv-answer-view { margin-top: 4px; line-height: 1.35; font-size: 12px; white-space: normal; }
 .rv-answer-ta { width: 100%; box-sizing: border-box; font-family: inherit; font-size: 13px; line-height: 1.5; padding: 8px; border: 1px solid var(--line); border-radius: 5px; resize: vertical; }
 .frq-tabs { display: flex; gap: 6px; margin-bottom: 7px; }
 .frq-tabs button { background: #f1f5f9; border: 1px solid #cdd5e0; border-radius: 5px; padding: 3px 10px; cursor: pointer; color: #445; }
