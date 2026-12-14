@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AP Practice Test · 反馈</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-<link rel="stylesheet" href="exam-style.css?v=20261209d">
+<link rel="stylesheet" href="exam-style.css?v=20261214a">
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
 <script src="https://static.cloudbase.net/cloudbase-js-sdk/3.11.2/cloudbase.full.js"></script>
-<script src="exam-lib.js?v=20261209d"></script>
+<script src="exam-lib.js?v=20261214a"></script>
 </head>
 <body>
 <div id="loginView" class="intro loginbox">
@@ -47,31 +47,49 @@ async function doLogin() {
     $('#loginView').classList.add('hidden'); $('#feedbackView').classList.remove('hidden');
   } catch (e) { $('#loginMsg').textContent = e.message; }
 }
+function fmtNum(n) {
+  const v = Number(n) || 0;
+  return Number.isInteger(v) ? String(v) : (Math.round(v * 100) / 100).toString();
+}
 function render(d) {
-  const total = d.scores.reduce((n, s) => n + Number(s.points), 0);
-  const max = d.scores.reduce((n, s) => n + Number(s.max_points), 0);
+  const total = d.scores.reduce((n, s) => n + (Number(s.points) || 0), 0);
+  const max = d.scores.reduce((n, s) => n + (Number(s.maxPoints) || 0), 0);
   $('#paperTitle').textContent = d.paper.title + ' · 反馈';
   $('#submittedAt').textContent = '提交于 ' + fmtTime(d.attempt.submittedAt);
-  $('#totalScore').textContent = total; $('#maxScore').textContent = '/ ' + max + ' 分';
+  $('#totalScore').textContent = fmtNum(total); $('#maxScore').textContent = '/ ' + fmtNum(max) + ' 分';
   $('#pct').textContent = (max ? (total / max * 100).toFixed(1) : '0.0') + '%';
   $('#cards').innerHTML = d.questions.map((q, i) => {
-    const s = d.scores.find(x => x.questionId === q.id) || { points: 0, maxPoints: 1 };
+    const s = d.scores.find(x => x.questionId === q.id) || { points: 0, maxPoints: q.type === 'mc' ? 1.19 : 8.4 };
     const ok = Number(s.points) + 1e-9 >= Number(s.maxPoints);
     const ans = d.answers[q.id] || '（空白）';
     const photoAns = isPhotoAnswer(ans);
-    const ch = (q.choices || []).find(c => c.label === String(ans).replace(/[^A-D]/g, '').toUpperCase());
-    const shown = q.type === 'mc' ? (ans + (ch ? '. ' + ch.text : '')) : (photoAns ? '' : ans);
+    const studentLetter = String(ans).replace(/[^A-Da-d]/g, '').toUpperCase();
+    const correctLetter = String(s.correctAnswer || '').replace(/[^A-Da-d]/g, '').toUpperCase();
     const stemHtml = displayWithFigures(q.stem, q.figures || []);
+    let optsHtml = '';
+    if (q.type === 'mc') {
+      optsHtml = `<div class="rv-opts">` + (q.choices || []).map(c => {
+        const lab = c.label || 'A';
+        const picked = lab === studentLetter, right = lab === correctLetter;
+        const cls = ['rv-opt'] + (picked ? ['picked'] : []) + (right ? ['right'] : []);
+        const tags = (picked ? '<span class="rv-tag stu">你的选择</span>' : '') +
+                     (right ? '<span class="rv-tag cor">正确答案</span>' : '');
+        return `<div class="${cls.join(' ')}"><span class="ltr">${esc(lab)}</span>` +
+          `<span class="rendered" style="display:inline-block;flex:1">${displayWithFigures(c.text, c.figures || [])}</span>${tags}</div>`;
+      }).join('') + `</div>`;
+    }
+    const ansShown = q.type === 'mc' ? (studentLetter || '（空白）') : (photoAns ? '' : ans);
     return `<div class="panel">
       <div class="row">
         <b>第 ${i + 1} 题</b>
         <span class="badge ${ok ? 'ok' : 'bad'}">${ok ? '正确' : '错误'}</span>
         <span class="badge ${q.type === 'mc' ? 'mc' : 'frq'}">${q.type === 'mc' ? 'MCQ' : 'FRQ'}</span>
-        <span class="badge">${s.points} / ${s.maxPoints} 分</span>
+        <span class="badge">${fmtNum(s.points)} / ${fmtNum(s.maxPoints)} 分</span>
       </div>
       <div class="rendered">${stemHtml}</div>
-      <div class="small"><b>你的答案：</b>${photoAns ? answerPhotoHtml(ans) : `<span class="rendered" style="display:inline-block;padding:4px 8px">${displayText(shown)}</span>`}</div>
-      <div class="small"><b>正确答案：</b><span class="rendered" style="display:inline-block;padding:4px 8px">${displayText(q.type === 'mc' ? (s.correctAnswer || '—') : '见参考答案')}</span></div>
+      ${optsHtml}
+      <div class="small"><b>你的答案：</b>${photoAns ? answerPhotoHtml(ans) : `<span class="rendered" style="display:inline-block;padding:4px 8px">${displayText(ansShown)}</span>`}</div>
+      ${q.type === 'frq' ? `<div class="small"><b>参考答案：</b><span class="rendered" style="display:inline-block;padding:4px 8px">${displayText(s.correctAnswer || '见参考答案')}</span></div>` : ''}
       ${q.type === 'frq' && s.feedback ? `<div class="small muted" style="margin-top:6px">老师点评：${esc(s.feedback)}</div>` : ''}
     </div>`;
   }).join('');
