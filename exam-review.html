@@ -8,13 +8,13 @@
 <meta http-equiv="Expires" content="0">
 <title>AP Calculus · 阅卷与分析</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-<link rel="stylesheet" href="exam-style.css?v=20261214c">
+<link rel="stylesheet" href="exam-style.css?v=20261214d">
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
 <script src="https://static.cloudbase.net/cloudbase-js-sdk/3.11.2/cloudbase.full.js"></script>
-<script src="admin-gate.js?v=20261214c"></script>
+<script src="admin-gate.js?v=20261214d"></script>
 <script src="qfont.js?v=20261207a"></script>
-<script src="exam-lib.js?v=20261214c"></script>
+<script src="exam-lib.js?v=20261214d"></script>
 </head>
 <body>
 <header>
@@ -295,11 +295,12 @@ function renderDetail() {
           `<span class="rendered" style="display:inline-block;flex:1">${displayWithFigures(c.text, c.figures || [])}</span>${tags}</div>`;
       }).join('') + `</div>`;
     }
-    // 正确答案编辑器：选择题用 A-D 下拉，解答题用文本框
-    const caInput = q.type === 'mc'
-      ? `<select id="ca-${esc(s.id)}" class="small" style="width:auto">` +
-          ['A','B','C','D'].map(x => `<option value="${x}" ${x === correctLetter ? 'selected' : ''}>${x}</option>`).join('') + `</select>`
-      : `<input type="text" id="ca-${esc(s.id)}" value="${esc(s.correctAnswer || '')}" style="width:min(460px,62%)" placeholder="参考答案文本">`;
+    // 正确答案：MCQ 用 A-D 下拉
+    const caInput = `<select id="ca-${esc(s.id)}" class="small" style="width:auto">` +
+      ['A','B','C','D'].map(x => `<option value="${x}" ${x === correctLetter ? 'selected' : ''}>${x}</option>`).join('') + `</select>`;
+    // FRQ 参考答案优先取题库 answerText（含图片），回退到成绩快照 correctAnswer
+    const frqRef = (q.answerText != null && String(q.answerText).trim()) ? q.answerText : (s.correctAnswer || '');
+    const frqRefHtml = displayWithFigures(frqRef, q.answerFigures || []);
     const ansShown = q.type === 'mc' ? (studentLetter || '—') : (photoAns ? '' : (ans || '（空白）'));
     return `<div class="qcard">
       <div class="row">
@@ -312,10 +313,23 @@ function renderDetail() {
       <div class="rendered">${stemHtml}</div>
       ${optsHtml}
       <div class="small"><b>学生答案：</b>${photoAns ? answerPhotoHtml(ans) : `<span class="rendered" style="display:inline-block;padding:4px 8px">${displayText(ansShown)}</span>`}</div>
-      <div class="small rv-ca-row"><b>正确答案：</b>${caInput}
-        <button class="small" onclick="saveCorrectAnswer('${esc(s.id)}')">保存答案</button>
-        <span class="muted small">${q.type === 'mc' ? '改答案后按新答案自动重判本题得分' : '改答案不改分，解答题分数仍由老师手动给'}</span>
-      </div>
+      ${q.type === 'mc'
+        ? `<div class="small rv-ca-row"><b>正确答案：</b>${caInput}
+             <button class="small" onclick="saveCorrectAnswer('${esc(s.id)}')">保存答案</button>
+             <span class="muted small">改答案后按新答案自动重判本题得分</span>
+           </div>`
+        : `<div class="rv-frq-answer">
+             <div class="small"><b>参考答案：</b><button class="small" onclick="toggleAnswerEdit('${esc(s.id)}')" id="caToggle-${esc(s.id)}">修改答案</button></div>
+             <div class="rendered rv-answer-view" id="caView-${esc(s.id)}">${frqRefHtml || '<span class="muted">（暂无参考答案）</span>'}</div>
+             <div id="caEdit-${esc(s.id)}" class="hidden">
+               <textarea id="ca-${esc(s.id)}" class="rv-answer-ta" rows="6" placeholder="参考答案（支持 LaTeX 公式与 $...$ / $$...$$）">${esc(frqRef)}</textarea>
+               <div class="row" style="margin-top:6px">
+                 <button class="small primary" onclick="saveCorrectAnswer('${esc(s.id)}')">保存答案</button>
+                 <button class="small" onclick="toggleAnswerEdit('${esc(s.id)}')">取消</button>
+                 <span class="muted small">改答案不改分，解答题分数仍由老师手动给</span>
+               </div>
+             </div>
+           </div>`}
       <div class="row">
         <span class="small">得分</span>
         <input type="number" step="0.01" min="0" max="${mx}" value="${got}" id="score-${esc(s.id)}" style="width:76px">
@@ -328,14 +342,27 @@ function renderDetail() {
   $('#detailBox').innerHTML = head + cards;
   $$('#detailBox .rendered').forEach(el => { if (window.renderMath) renderMath(el); });
 }
+function toggleAnswerEdit(sid) {
+  const view = document.getElementById('caView-' + sid);
+  const edit = document.getElementById('caEdit-' + sid);
+  const btn = document.getElementById('caToggle-' + sid);
+  if (!view || !edit) return;
+  const showing = !edit.classList.contains('hidden');
+  edit.classList.toggle('hidden', showing);
+  view.classList.toggle('hidden', !showing);
+  if (btn) btn.textContent = showing ? '修改答案' : '收起编辑';
+}
 async function saveCorrectAnswer(sid) {
   const el = document.getElementById('ca-' + sid);
   if (!el) return;
   const answer = el.value;
   if (!String(answer || '').trim() && !confirm('正确答案为空，确定要清空吗？')) return;
   toast('保存中…');
-  try { await call('setCorrectAnswer', { scoreId: sid, answer, attemptId: currentAttempt }); toast('已保存并按新答案判分'); }
-  catch (e) { toast(e.message); }
+  try {
+    await call('setCorrectAnswer', { scoreId: sid, answer, attemptId: currentAttempt });
+    toast('已保存');
+    currentAttempt && pickAttempt(currentAttempt);
+  } catch (e) { toast(e.message); }
 }
 function $$(s) { return Array.from(document.querySelectorAll(s)); }
 async function saveScore(sid) {
