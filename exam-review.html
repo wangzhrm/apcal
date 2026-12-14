@@ -8,13 +8,13 @@
 <meta http-equiv="Expires" content="0">
 <title>AP Calculus · 阅卷与分析</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-<link rel="stylesheet" href="exam-style.css?v=20261214a">
+<link rel="stylesheet" href="exam-style.css?v=20261214b">
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
 <script src="https://static.cloudbase.net/cloudbase-js-sdk/3.11.2/cloudbase.full.js"></script>
-<script src="admin-gate.js?v=20261214a"></script>
+<script src="admin-gate.js?v=20261214b"></script>
 <script src="qfont.js?v=20261207a"></script>
-<script src="exam-lib.js?v=20261214a"></script>
+<script src="exam-lib.js?v=20261214b"></script>
 </head>
 <body>
 <header>
@@ -261,8 +261,8 @@ function fmtNum(n) {
 function renderDetail() {
   if (!detail) return;
   const d = detail;
-  const total = d.scores.reduce((n, s) => n + (Number(s.points) || 0), 0);
-  const max = d.scores.reduce((n, s) => n + (Number(s.maxPoints) || 0), 0);
+  const total = Math.round(d.scores.reduce((n, s) => n + (Number(s.points) || 0), 0) * 100) / 100;
+  const max = Math.round(d.scores.reduce((n, s) => n + (Number(s.maxPoints) || 0), 0) * 100) / 100;
   const pct = max ? (total / max * 100).toFixed(1) : '0.0';
   const head = `
     <div class="row"><b>${esc(d.student.displayName)}</b><span class="muted small">${esc(d.student.username)}</span></div>
