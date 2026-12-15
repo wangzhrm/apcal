@@ -8,13 +8,13 @@
 <meta http-equiv="Expires" content="0">
 <title>AP Calculus · 阅卷与分析</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-<link rel="stylesheet" href="exam-style.css?v=20261214e">
+<link rel="stylesheet" href="exam-style.css?v=20261215a">
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
 <script src="https://static.cloudbase.net/cloudbase-js-sdk/3.11.2/cloudbase.full.js"></script>
-<script src="admin-gate.js?v=20261214e"></script>
+<script src="admin-gate.js?v=20261215a"></script>
 <script src="qfont.js?v=20261207a"></script>
-<script src="exam-lib.js?v=20261214e"></script>
+<script src="exam-lib.js?v=20261215a"></script>
 </head>
 <body>
 <header>
@@ -77,6 +77,12 @@
   </section>
 </main>
 <div id="toast" class="toast hidden"></div>
+<div id="wrongModal" class="modal hidden" onclick="if(event.target===this)closeWrongModal()">
+  <div class="box" style="max-width:900px">
+    <div class="row" style="margin-bottom:8px"><b id="wmTitle">错题详情</b><button class="small" style="margin-left:auto" onclick="closeWrongModal()">关闭</button></div>
+    <div id="wmBody"><div class="muted">加载中…</div></div>
+  </div>
+</div>
 <script>
 const $ = s => document.querySelector(s);
 let papers = [], subs = [], detail = null, currentPaper = null, currentAttempt = null;
@@ -418,15 +424,18 @@ function anAgg(list) {
   return { a: list.length, c, p, m, rate: c / list.length };
 }
 // 单元格：有作答才着色，无作答显示白色。节/知识点列很窄，只显示百分比与题数，完整信息放在 title 里。
-function anCell(x, level, clickable, open, key) {
+function anCell(x, level, clickable, open, key, wrongClick) {
   const col = x ? rateColor(x.rate) : { bg: '#fff', fg: '#b6bec9' };
   const detail = x ? `${x.c}/${x.a} 题 · ${x.p}/${x.m} 分 · ${rateText(x.rate)}` : '无作答';
   const caret = clickable ? `<span class="an-hcaret">${open ? '▾' : '▸'}</span>` : '';
   const inner = x
     ? `<b>${rateText(x.rate)}</b><br><span class="small">${x.c}/${x.a}${level === 'chapter' ? ' 题' : ''}</span>`
     : '—';
-  return `<td class="an-rate an-lv-${level}${clickable ? ' an-clickable' : ''}" title="${esc(detail)}"` +
-    (clickable ? ` onclick="anToggleCol('${encodeURIComponent(key)}')"` : '') +
+  // 节单元格：点开看该学生该节的错题（若有错题记录则显示小手）
+  const action = wrongClick || (clickable ? `anToggleCol('${encodeURIComponent(key)}')` : '');
+  const title = wrongClick ? detail + '（点击查看错题）' : detail;
+  return `<td class="an-rate an-lv-${level}${action ? ' an-clickable' : ''}" title="${esc(title)}"` +
+    (action ? ` onclick="${action}"` : '') +
     ` style="background:${col.bg};color:${col.fg}">${caret}${inner}</td>`;
 }
 
@@ -457,7 +466,7 @@ function anBuildCols(chapters, sections, kps) {
       for (const sec of secList) {
         const sOpen = anOpen.has('s:' + sec.id);
         cols.push({ id: sec.id, level: 'section', title: `${sec.no} ${sec.title}`,
-          match: r => r.sectionId === sec.id, expandKey: 's:' + sec.id, open: sOpen });
+          match: r => r.sectionId === sec.id, expandKey: 's:' + sec.id, open: sOpen, secId: sec.id, secTitle: `${sec.no} ${sec.title}` });
         if (sOpen) {
           for (const kp of kps.filter(k => k.sectionId === sec.id)) {
             cols.push({ id: kp.id, level: 'kp', title: kp.name,
@@ -483,7 +492,7 @@ function renderAnalytics() {
   const names = new Map((AN.students || []).map(s => [s.id, s.name]));
   const sids = Array.from(new Set(rows.map(r => r.studentId)));
   const cols = anBuildCols(chapters, sections, kps);
-  $('#anCrumb').innerHTML = '<span class="muted small">统计按题库当前分类实时计算（改完章/节后切回本页会自动刷新，也可点右上「刷新」）。点章名或章的正确率格 ▶ 展开该章各节列；点节名 ▶ 再展开知识点列。节/知识点列名纵向显示，悬停可看完整题数/分数。没有作答的格显示白色。</span>';
+  $('#anCrumb').innerHTML = '<span class="muted small">统计按题库当前分类实时计算（改完章/节后切回本页会自动刷新，也可点右上「刷新」）。点章名或章的正确率格 ▶ 展开该章各节正确率列；点学生行里的节正确率格 ▶ 弹出该学生在该节的全部错题（完整题目＋当时答案＋正确答案）。没有作答的格显示白色。</span>';
 
   let html = '<table class="an-table"><thead><tr><th class="an-stu-head">学生</th>' +
     cols.map(anHeadHtml).join('') + '</tr></thead><tbody>';
@@ -491,7 +500,10 @@ function renderAnalytics() {
     const myRows = rows.filter(r => r.studentId === sid);
     html += `<tr><td class="an-stu-cell"><b>${esc(names.get(sid) || sid)}</b></td>`;
     for (const c of cols) {
-      html += anCell(anAgg(myRows.filter(c.match)), c.level, !!c.expandKey, c.open, c.expandKey);
+      const wrongClick = c.secId
+        ? `openWrong('${esc(sid)}','${esc(c.secId)}','${esc(names.get(sid) || sid)}','${esc(c.secTitle)}')`
+        : null;
+      html += anCell(anAgg(myRows.filter(c.match)), c.level, !!c.expandKey, c.open, c.expandKey, wrongClick);
     }
     html += '</tr>';
   }
@@ -503,6 +515,72 @@ function anToggleCol(k) {
   const key = decodeURIComponent(k);
   if (anOpen.has(key)) anOpen.delete(key); else anOpen.add(key);
   renderAnalytics();
+}
+
+// ===== 章节分析：点节弹出该学生在该节的全部错题（阅卷式展示） =====
+async function openWrong(studentId, sectionId, studentName, secTitle) {
+  $('#wrongModal').classList.remove('hidden');
+  $('#wmTitle').textContent = `${studentName} · ${secTitle} · 错题详情`;
+  $('#wmBody').innerHTML = '<div class="muted">加载中…</div>';
+  const from = $('#anFrom').value, to = $('#anTo').value;
+  try {
+    const r = await call('sectionWrong', { studentId, sectionId, from, to });
+    if (r.error) throw new Error(r.error);
+    const qs = r.questions || [];
+    if (!qs.length) {
+      $('#wmBody').innerHTML = '<div class="muted">该时间范围内此节没有错题记录。</div>';
+      return;
+    }
+    $('#wmBody').innerHTML =
+      `<div class="small muted" style="margin-bottom:8px">共 ${qs.length} 道错题 · 时间为该次交卷日期</div>` +
+      qs.map(wrongCardHtml).join('');
+    $$('#wmBody .rendered').forEach(el => { if (window.renderMath) renderMath(el); });
+  } catch (e) {
+    $('#wmBody').innerHTML = '<div style="color:var(--red)">' + esc(e.message) + '</div>';
+  }
+}
+function closeWrongModal() { $('#wrongModal').classList.add('hidden'); }
+
+function wrongCardHtml(q) {
+  const ans = q.studentAnswer;
+  const photoAns = q.type === 'frq' && isPhotoAnswer(ans);
+  const studentLetter = String(ans || '').replace(/[^A-Ea-e]/g, '').toUpperCase();
+  const correctLetter = String(q.correctAnswer || '').replace(/[^A-Ea-e]/g, '').toUpperCase();
+  const stemHtml = displayWithFigures(q.stem, q.figures || []);
+  let optsHtml = '';
+  if (q.type === 'mc') {
+    optsHtml = `<div class="rv-opts">` + (q.choices || []).map(c => {
+      const lab = c.label || 'A';
+      const wrong = lab === studentLetter, right = lab === correctLetter;
+      const cls = ['rv-opt'].concat(wrong ? ['picked'] : [], right ? ['right'] : []);
+      const tags = (wrong ? '<span class="rv-tag stu">当时选此</span>' : '') +
+                   (right ? '<span class="rv-tag cor">正确答案</span>' : '');
+      return `<div class="${cls.join(' ')}"><span class="ltr">${esc(lab)}</span>` +
+        `<span class="rendered" style="display:inline-block;flex:1">${displayWithFigures(c.text, c.figures || [])}</span>${tags}</div>`;
+    }).join('') + `</div>`;
+  }
+  const ansShown = q.type === 'mc' ? (studentLetter || '未作答') : (photoAns ? '' : (ans || '（空白）'));
+  // FRQ 参考答案：优先题库 answerText（含图片），回退成绩快照 correctAnswer
+  const ref = (q.answerText != null && String(q.answerText).trim()) ? q.answerText : (q.correctAnswer || '');
+  const refHtml = displayWithFigures(ref, q.answerFigures || []);
+  return `<div class="qcard" style="margin-bottom:10px">
+    <div class="row">
+      <b>第 ${esc(q.number || '')} 题</b>
+      <span class="badge ${q.type === 'mc' ? 'mc' : 'frq'}">${q.type === 'mc' ? 'MCQ' : 'FRQ'}</span>
+      <span class="badge">${esc(q.examPart)}</span>
+      <span class="badge bad">${fmtNum(q.points)} / ${fmtNum(q.maxPoints)} 分</span>
+      <span class="muted small">${esc(q.date || '')}${q.gradeSource === 'ai' ? ' · AI 初评' : ''}</span>
+    </div>
+    <div class="rendered">${stemHtml}</div>
+    ${optsHtml}
+    <div class="small" style="margin-top:6px"><b>当时答案：</b>${photoAns
+      ? answerPhotoHtml(ans)
+      : `<span class="rendered" style="display:inline-block;padding:4px 8px;background:var(--red-soft)">${displayText(ansShown)}</span>`}</div>
+    <div class="small"><b>正确答案：</b><span class="rendered" style="display:inline-block;padding:4px 8px;background:var(--green-soft)">${
+      q.type === 'mc' ? displayText(correctLetter || '—') : (refHtml || '见参考答案')
+    }</span></div>
+    ${q.feedback ? `<div class="small muted" style="margin-top:6px">点评：${esc(q.feedback)}</div>` : ''}
+  </div>`;
 }
 
 // 时间轴：把有作答的日期铺成横向刻度，选中的起止区间高亮；点击刻度设为起止
