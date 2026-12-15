@@ -8,13 +8,13 @@
 <meta http-equiv="Expires" content="0">
 <title>AP Calculus · 阅卷与分析</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-<link rel="stylesheet" href="exam-style.css?v=20261215a">
+<link rel="stylesheet" href="exam-style.css?v=20261215b">
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
 <script src="https://static.cloudbase.net/cloudbase-js-sdk/3.11.2/cloudbase.full.js"></script>
-<script src="admin-gate.js?v=20261215a"></script>
+<script src="admin-gate.js?v=20261215b"></script>
 <script src="qfont.js?v=20261207a"></script>
-<script src="exam-lib.js?v=20261215a"></script>
+<script src="exam-lib.js?v=20261215b"></script>
 </head>
 <body>
 <header>
@@ -477,11 +477,13 @@ function anBuildCols(chapters, sections, kps) {
         }
       }
       cols.push({ id: ch.id + '|nosec', level: 'section', title: '未分节',
-        match: r => r.chapterId === ch.id && r.sectionId === AN_UNASSIGNED, expandKey: null });
+        match: r => r.chapterId === ch.id && r.sectionId === AN_UNASSIGNED, expandKey: null,
+        secId: AN_UNASSIGNED, secTitle: '未分节', chapId: ch.id });
     }
   }
   cols.push({ id: AN_UNASSIGNED, level: 'chapter', title: '未归类',
-    match: r => r.chapterId === AN_UNASSIGNED, expandKey: null });
+    match: r => r.chapterId === AN_UNASSIGNED, expandKey: null,
+    chapId: AN_UNASSIGNED, secTitle: '未归类' });
   return cols;
 }
 
@@ -492,7 +494,7 @@ function renderAnalytics() {
   const names = new Map((AN.students || []).map(s => [s.id, s.name]));
   const sids = Array.from(new Set(rows.map(r => r.studentId)));
   const cols = anBuildCols(chapters, sections, kps);
-  $('#anCrumb').innerHTML = '<span class="muted small">统计按题库当前分类实时计算（改完章/节后切回本页会自动刷新，也可点右上「刷新」）。点章名或章的正确率格 ▶ 展开该章各节正确率列；点学生行里的节正确率格 ▶ 弹出该学生在该节的全部错题（完整题目＋当时答案＋正确答案）。没有作答的格显示白色。</span>';
+  $('#anCrumb').innerHTML = '<span class="muted small">统计按题库当前分类实时计算（改完章/节后切回本页会自动刷新，也可点右上「刷新」）。点章名或章的正确率格 ▶ 展开该章各节正确率列；点学生行里的节正确率格 ▶ 弹出该学生在该节的全部错题（完整题目＋当时答案＋正确答案）；「未分节」「未归类」格也可点击查看对应错题。没有作答的格显示白色。</span>';
 
   let html = '<table class="an-table"><thead><tr><th class="an-stu-head">学生</th>' +
     cols.map(anHeadHtml).join('') + '</tr></thead><tbody>';
@@ -500,9 +502,16 @@ function renderAnalytics() {
     const myRows = rows.filter(r => r.studentId === sid);
     html += `<tr><td class="an-stu-cell"><b>${esc(names.get(sid) || sid)}</b></td>`;
     for (const c of cols) {
-      const wrongClick = c.secId
-        ? `openWrong('${esc(sid)}','${esc(c.secId)}','${esc(names.get(sid) || sid)}','${esc(c.secTitle)}')`
-        : null;
+      let wrongClick = null;
+      if (c.secId && c.secId !== AN_UNASSIGNED) {
+        wrongClick = `openWrong('${esc(sid)}','${esc(c.secId)}','${esc(names.get(sid) || sid)}','${esc(c.secTitle)}')`;
+      } else if (c.secId === AN_UNASSIGNED && c.chapId) {
+        // 未分节：需同时按章过滤，避免抓到其他章的未分节题
+        wrongClick = `openWrong('${esc(sid)}','','${esc(names.get(sid) || sid)}','${esc(chapters.find(ch => ch.id === c.chapId)?.no || '')} 未分节','${esc(c.chapId)}')`;
+      } else if (c.chapId && c.chapId === AN_UNASSIGNED) {
+        // 未归类章：抓所有 chapter 为空的错题
+        wrongClick = `openWrong('${esc(sid)}','','${esc(names.get(sid) || sid)}','未归类','${AN_UNASSIGNED}')`;
+      }
       html += anCell(anAgg(myRows.filter(c.match)), c.level, !!c.expandKey, c.open, c.expandKey, wrongClick);
     }
     html += '</tr>';
@@ -518,13 +527,13 @@ function anToggleCol(k) {
 }
 
 // ===== 章节分析：点节弹出该学生在该节的全部错题（阅卷式展示） =====
-async function openWrong(studentId, sectionId, studentName, secTitle) {
+async function openWrong(studentId, sectionId, studentName, secTitle, chapterId) {
   $('#wrongModal').classList.remove('hidden');
   $('#wmTitle').textContent = `${studentName} · ${secTitle} · 错题详情`;
   $('#wmBody').innerHTML = '<div class="muted">加载中…</div>';
   const from = $('#anFrom').value, to = $('#anTo').value;
   try {
-    const r = await call('sectionWrong', { studentId, sectionId, from, to });
+    const r = await call('sectionWrong', { studentId, sectionId: sectionId || null, chapterId: chapterId || null, from, to });
     if (r.error) throw new Error(r.error);
     const qs = r.questions || [];
     if (!qs.length) {
