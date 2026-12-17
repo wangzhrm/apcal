@@ -51,15 +51,16 @@
   .locked{opacity:.55;pointer-events:none}
   .link-box{margin:6px 0;padding:8px 10px;background:#eef8f0;border:1px solid #b7e1c1;border-radius:6px;font-size:12px;word-break:break-all}
   .link-box a{color:#1a7f37;font-weight:600}
-  /* 已发布模考：纵向大按钮列表 */
+  /* 已发布模考：卡片内上方大按钮 + 下方小按钮（不遮挡边框） */
   .exam-list{display:flex;flex-direction:column;gap:8px;margin-top:8px}
-  .exam-btn{display:block;width:100%;text-align:left;border:1px solid var(--line);border-radius:8px;background:#fff;padding:11px 13px;cursor:pointer;transition:.12s}
-  .exam-btn:hover{border-color:var(--brand,#2b6cb0);background:#f6faff}
-  .exam-btn.active{border-color:var(--blue);background:var(--blue-soft);box-shadow:0 0 0 1px var(--blue) inset}
+  .exam-card{border:1px solid var(--line);border-radius:8px;background:#fff;overflow:hidden;transition:.12s}
+  .exam-card:hover{border-color:var(--brand,#2b6cb0);background:#f6faff}
+  .exam-card.active{border-color:var(--blue);background:var(--blue-soft);box-shadow:0 0 0 1px var(--blue) inset}
+  .exam-btn{display:block;width:100%;text-align:left;border:0;border-radius:0;background:transparent;padding:11px 13px 4px;cursor:pointer;transition:.12s}
   .exam-btn .eb-title{font-size:13px;font-weight:600;color:var(--brand,#2b6cb0);line-height:1.5}
   .exam-btn .eb-sub{font-size:11px;color:var(--muted);margin-top:3px}
   .exam-btn .eb-sub .badge{margin-right:5px}
-  .exam-tools{display:flex;gap:6px;flex-wrap:wrap;padding:7px 12px;margin-top:-2px;border:1px solid var(--line);border-top:0;border-radius:0 0 8px 8px;background:#fafbfc}
+  .exam-tools{display:flex;gap:6px;flex-wrap:wrap;padding:2px 12px 10px;margin:0;border:0;background:transparent}
   /* 左侧统一控制台：多列布局 */
   .ai-console{width:min(1180px,96vw);padding:12px 16px 28px}
   .console-head{display:flex;align-items:flex-start;gap:14px;position:sticky;top:-12px;z-index:5;background:var(--surface);padding:4px 0 10px;border-bottom:1px solid var(--line);margin-bottom:10px}
@@ -588,8 +589,8 @@ async function loadPublishedExams(){
     if(!examsCache.length){ box.innerHTML='<div class="hint">尚无已发布的模考。先在左侧第一列组卷入库，再在第二列分发学生。</div>'; return; }
     box.innerHTML=examsCache.map(e=>{
       const subCount=e.studentCount?Math.round(e.submitted/e.studentCount*100):0;
-      return `<div>
-        <button class="exam-btn${e.id===curExamId?' active':''}" onclick="openExam('${esc(e.id)}')">
+      return `<div class="exam-card${e.id===curExamId?' active':''}">
+        <button class="exam-btn" onclick="openExam('${esc(e.id)}')">
           <div class="eb-title">${esc(e.examLabel)}</div>
           <div class="eb-sub"><span class="badge">${e.questionCount} 题</span><span class="badge">${e.studentCount} 名学生</span>
             <span class="badge ${e.submitted?'ok':''}">已提交 ${e.submitted}/${e.studentCount}（${subCount}%）</span>
@@ -667,8 +668,16 @@ async function loadExamSubmissions(){
     const subs=r.submissions||[];
     const submitted=subs.filter(s=>s.status==='submitted');
     const notSub=subs.filter(s=>s.status!=='submitted');
-    const mcqOnly=subs.filter(s=>s.max>0);
-    const avg=mcqOnly.length?Math.round(mcqOnly.reduce((n,s)=>n+(s.total/s.max),0)/mcqOnly.length*1000)/10:null;
+    let ex=examsCache.find(x=>x.id===curExamId);
+    if(!ex){
+      try{ const pe=await callAi('publishedExams'); examsCache=pe.exams||[]; ex=examsCache.find(x=>x.id===curExamId); }catch(e){}
+    }
+    ex=ex||{};
+    const st=ex.sectionStats||{};
+    const s1=st.section1||{count:0,mc:0,frq:0,points:0};
+    const s2=st.section2||{count:0,mc:0,frq:0,points:0};
+    const m=st.minutes||{};
+    const ptsDesc=x=>x.mc&&x.frq?`MCQ ${x.mc} 题×1.19 + FRQ ${x.frq} 题×8.4`:x.mc?'每题 1.19 分':x.frq?'每题 8.4 分':'无题目';
     const rows=(list)=>list.map(s=>{
       const dot=s.status==='submitted'?'ok':(s.status==='in_progress'?'run':'no');
       const label=s.status==='submitted'?'已提交':(s.status==='in_progress'?'进行中':'未提交');
@@ -687,8 +696,13 @@ async function loadExamSubmissions(){
     }).join('') || '<div class="hint">（无）</div>';
     $('#submissionBox').innerHTML=`
       <div class="panel">
-        <div class="row"><b>分发明细</b><span class="hint">共 ${subs.length} 人 · 已提交 ${submitted.length} · 未提交 ${notSub.length}${avg!=null?' · 选择题平均 '+avg+'%':''}</span></div>
-        <div class="hint" style="margin-top:4px">点学生名在网页中间查看试卷、学生答案与参考答案。自动判分仅计选择题（每题 1.19 分），解答题需人工批改。</div>
+        <div class="row"><b>试卷结构与计时</b></div>
+        <div class="stat-row" style="margin-top:6px">
+          <div class="stat-box">Section I<b>${s1.count} 题 · ${fmt(s1.points)} 分</b><span class="hint">${ptsDesc(s1)} · 倒计时 ${m.section1||0} 分钟</span></div>
+          <div class="stat-box">Section II<b>${s2.count} 题 · ${fmt(s2.points)} 分</b><span class="hint">${ptsDesc(s2)} · 倒计时 ${m.section2||0} 分钟</span></div>
+          <div class="stat-box">全卷总时长<b>${m.total||0} 分钟</b><span class="hint">${m.rest?`含休息 ${m.rest} 分钟`:'无休息'}</span></div>
+        </div>
+        <div class="hint" style="margin-top:6px">点学生名在网页中间查看试卷、学生答案与参考答案。自动判分仅计选择题，解答题需人工批改。</div>
       </div>
       <div class="panel"><div class="row"><b>✅ 已提交（${submitted.length}）</b></div>${rows(submitted)}</div>
       <div class="panel"><div class="row"><b>⏳ 未提交 / 进行中（${notSub.length}）</b></div>${rows(notSub)}</div>`;
