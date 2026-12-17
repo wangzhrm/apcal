@@ -162,13 +162,8 @@
       </div>
     </section>
 
-    <!-- 第二列：母卷 + 分发 + 违规 -->
+    <!-- 第二列：选择日期时间 + 学生 + 生成链接 -->
     <section class="console-col" data-group="compose">
-      <div class="panel">
-        <div class="panel-title">模考组卷（母卷）</div>
-        <div class="hint">确认入库后，在此选择日期时间并分发。</div>
-        <div id="mockList" class="hint" style="margin-top:6px">加载中…</div>
-      </div>
       <div class="panel">
         <div class="row"><b>① 选择模考</b><button class="small" style="margin-left:auto" onclick="refreshDrawer()">刷新</button></div>
         <div class="row" style="margin-top:6px">
@@ -191,10 +186,6 @@
           <button class="small" id="pubBothBtn" disabled onclick="publish('both')">生成 Section 1 &amp; 2</button>
         </div>
         <div id="pubResult"></div>
-      </div>
-      <div class="panel">
-        <div class="row"><b>违规记录</b><button class="small" style="margin-left:auto" onclick="loadViolations()">查看</button></div>
-        <div id="violationBox" class="hint" style="margin-top:6px">点击「查看」显示学生切屏/退出全屏次数。</div>
       </div>
     </section>
 
@@ -269,7 +260,7 @@ function loginCloud(){
   return auth.getLoginState().then(s=> s ? s : auth.signInAnonymously());
 }
 // 只读类 action 在云函数冷启动/部署窗口偶发失败时自动重试（登录失效不重试）
-const READ_ACTIONS = new Set(['outline','studentList','listMockFiles','publishedExams','violationList']);
+const READ_ACTIONS = new Set(['outline','studentList','listMockFiles','publishedExams']);
 async function callAi(action, params={}, _retry=0){
   if(!app) await loginCloud();
   const adminToken = (window.adminGate && adminGate.token && adminGate.token()) || '';
@@ -526,15 +517,11 @@ async function commitMock(){
 async function loadMockFiles(){
   try{
     const r=await callAi('listMockFiles');
-    const files=r.files||[]; const papers=r.papers||[];
+    const files=r.files||[];
     const distSel=$('#distFile');
     distSel.innerHTML='<option value="">请选择日期时间</option>'+files.map(f=>`<option value="${esc(f.id)}">${esc(f.filename)}</option>`).join('');
-    $('#mockList').innerHTML=papers.length? papers.map(p=>`<div class="row"><span class="badge">${esc(p.title)}</span><span class="hint">${p.count} 题 · ${esc(p.createdAt||'')}</span>
-      <button class="small" style="margin-left:auto" onclick="window.open('mock-take.html?paper=${esc(p.id)}','_blank')">预览考试链接</button></div>`).join('')
-      : '<span class="hint">尚无模考卷。先生成题目并确认入库。</span>';
   }catch(e){
-    $('#mockList').innerHTML='<span style="color:var(--red)">加载失败：'+esc(e.message)+'</span>';
-    // 关键：失败时也要更新下拉框，否则它会永远停在「加载中…」
+    // 失败时也要更新下拉框，否则它会永远停在「加载中…」
     const sel=$('#distFile'); if(sel) sel.innerHTML='<option value="">加载失败，点此重试</option>';
   }
 }
@@ -591,16 +578,6 @@ async function publish(mode){
     await loadPublishedExams();
   }catch(e){ toast('发布失败：'+e.message); }
 }
-async function loadViolations(){
-  try{
-    const r=await callAi('violationList');
-    const list=r.list||[];
-    $('#violationBox').innerHTML=list.length? list.map(x=>`<div class="row"><b>${esc(x.studentName)}</b>
-      <span class="hint">违规 ${x.violations} 次 · ${x.status==='submitted'?'已交卷':'未交卷'}</span></div>`).join('')
-      : '<span class="hint">暂无违规记录</span>';
-  }catch(e){ $('#violationBox').innerHTML='<span style="color:var(--red)">'+esc(e.message)+'</span>'; }
-}
-
 // ---------- 已发布模考考试：大按钮列表 + 同抽屉第四列学生/判分 ----------
 let examsCache = [];
 async function loadPublishedExams(){
@@ -695,9 +672,11 @@ async function loadExamSubmissions(){
     const rows=(list)=>list.map(s=>{
       const dot=s.status==='submitted'?'ok':(s.status==='in_progress'?'run':'no');
       const label=s.status==='submitted'?'已提交':(s.status==='in_progress'?'进行中':'未提交');
+      const vio=Number(s.violations)||0;
       return `<div class="stu-row"><div class="row">
         <span class="stu-status"><span class="dot ${dot}"></span><b style="cursor:pointer;color:var(--brand,#2b6cb0)" onclick="openStuDetail('${esc(s.id)}','${esc(s.studentId)}')">${esc(s.studentName)}</b></span>
         <span class="hint">${label}</span>
+        <span class="badge${vio?' bad':''}" title="切屏/退出全屏次数">⚠ 违规 ${vio} 次</span>
         <span class="badge ${s.status==='submitted'?'ok':''}" style="margin-left:auto">${s.max?fmt(s.total)+' / '+fmt(s.max)+' 分':'—'}</span>
       </div>
       <div class="row" style="margin-top:5px">
