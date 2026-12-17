@@ -695,14 +695,8 @@ async function loadExamSubmissions(){
       </div></div>`;
     }).join('') || '<div class="hint">（无）</div>';
     $('#submissionBox').innerHTML=`
-      <div class="panel">
-        <div class="row"><b>试卷结构与计时</b></div>
-        <div class="stat-row" style="margin-top:6px">
-          <div class="stat-box">Section I<b>${s1.count} 题 · ${fmt(s1.points)} 分</b><span class="hint">${ptsDesc(s1)} · 倒计时 ${m.section1||0} 分钟</span></div>
-          <div class="stat-box">Section II<b>${s2.count} 题 · ${fmt(s2.points)} 分</b><span class="hint">${ptsDesc(s2)} · 倒计时 ${m.section2||0} 分钟</span></div>
-          <div class="stat-box">全卷总时长<b>${m.total||0} 分钟</b><span class="hint">${m.rest?`含休息 ${m.rest} 分钟`:'无休息'}</span></div>
-        </div>
-        <div class="hint" style="margin-top:6px">点学生名在网页中间查看试卷、学生答案与参考答案。自动判分仅计选择题，解答题需人工批改。</div>
+      <div class="hint" style="line-height:1.6;padding:2px 2px 6px">
+        试卷结构：S1 ${s1.count}题/${fmt(s1.points)}分（${ptsDesc(s1)} · ${m.section1||0}分钟）· S2 ${s2.count}题/${fmt(s2.points)}分（${ptsDesc(s2)} · ${m.section2||0}分钟）· 全卷 ${m.total||0}分钟${m.rest?'（含休息 '+m.rest+'分钟）':''}<br>点学生名在中间查看试卷与答案；仅选择题自动判分。
       </div>
       <div class="panel"><div class="row"><b>✅ 已提交（${submitted.length}）</b></div>${rows(submitted)}</div>
       <div class="panel"><div class="row"><b>⏳ 未提交 / 进行中（${notSub.length}）</b></div>${rows(notSub)}</div>`;
