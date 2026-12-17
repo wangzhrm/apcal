@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<title>AP Calculus BC · 模考</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="exam-style.css?v=20261217a">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script src="https://static.cloudbase.net/cloudbase-js-sdk/3.11.2/cloudbase.full.js"></script>
+<script src="https://www.desmos.com/api/v1.9/calculator.js?apiKey=dcb31709b452b1cf9dc26972add0fda6"></script>
+<style>
+  .take-head{position:sticky;top:0;z-index:20;background:#1a2233;color:#fff;display:flex;align-items:center;gap:12px;padding:10px 16px;flex-wrap:wrap}
+  .take-head .sec{font-weight:600;font-size:14px}
+  .take-head .timer{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;margin-left:auto}
+  .take-head .timer.warn{color:#ffb4a8}
+  .take-head .viol{font-size:12px;background:rgba(255,255,255,.15);padding:3px 9px;border-radius:12px}
+  .take-wrap{display:flex;gap:0;height:calc(100vh - 52px)}
+  .take-main{flex:1;overflow:auto;padding:18px 22px;background:#fff;min-width:0}
+  .calc-col{width:44%;min-width:340px;border-left:1px solid var(--line);display:flex;flex-direction:column;background:#fafbfc}
+  .calc-col.hidden{display:none}
+  .calc-bar{padding:7px 10px;font-size:12px;color:var(--muted);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;background:#f0f2f5}
+  #desmos{flex:1;min-height:420px}
+  .qblock{margin-bottom:22px}
+  .qblock .qno{display:inline-block;background:#eef4ff;color:#2b6cb0;border-radius:5px;padding:2px 9px;font-size:12px;font-weight:600;margin-right:8px}
+  .qblock .rendered{font-size:15px;line-height:1.6}
+  .opts{margin-top:10px;display:flex;flex-direction:column;gap:7px}
+  .opt{border:1px solid var(--line);border-radius:6px;padding:9px 12px;cursor:pointer;transition:.12s;display:flex;gap:9px;align-items:flex-start}
+  .opt:hover{border-color:#2b6cb0;background:#f6faff}
+  .opt.picked{border-color:#2b6cb0;background:#e8f2ff;box-shadow:0 0 0 1px #2b6cb0 inset}
+  .opt .ltr{display:inline-flex;align-items:center;justify-content:center;border:1px solid #8494a8;border-radius:50%;width:20px;height:20px;font-size:12px;flex-shrink:0}
+  .opt.picked .ltr{background:#2b6cb0;color:#fff;border-color:#2b6cb0}
+  .opt .rendered{font-size:14px}
+  .frq-ans{margin-top:10px}
+  .frq-toolbar{display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap}
+  .frq-textarea{width:100%;min-height:130px;border:1px solid var(--line);border-radius:6px;padding:9px;font-size:13px;resize:vertical;line-height:1.5}
+  .frq-photo{max-width:320px;border:1px solid var(--line);border-radius:6px;margin-top:6px;display:block}
+  .take-foot{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);padding:9px 16px;display:flex;align-items:center;gap:10px;z-index:15;box-shadow:0 -2px 8px rgba(0,0,0,.05)}
+  .take-foot .hint{margin-left:auto}
+  .break-screen{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;background:#0f172a;color:#fff;gap:14px}
+  .break-screen .timer{font-size:64px;font-weight:700;font-variant-numeric:tabular-nums}
+  .intro{max-width:640px;margin:40px auto}
+  .intro .item{border:1px solid var(--line);border-radius:6px;padding:10px 12px;margin:8px 0}
+  .hidden{display:none!important}
+</style>
+</head>
+<body>
+<!-- 登录 -->
+<div id="loginView" class="intro loginbox">
+  <h2>AP Calculus BC · 全真模考</h2>
+  <div class="col">
+    <input type="text" id="user" placeholder="用户名" autocomplete="username">
+    <input type="password" id="pass" placeholder="密码" autocomplete="current-password">
+    <button class="primary" onclick="doLogin()">登录并开始</button>
+    <div id="loginMsg" class="small" style="color:var(--red);min-height:18px"></div>
+    <div class="small muted">请输入老师给你的账号。考试中的作答会自动保存；切屏、退出全屏等行为会被记录（不会强制交卷）。</div>
+  </div>
+</div>
+
+<!-- 说明 -->
+<div id="introView" class="intro hidden">
+  <h2>考试说明</h2>
+  <div class="item"><b>⏱ 计时</b><span class="muted" id="introTiming"></span></div>
+  <div class="item"><b>🧮 计算器</b><span class="muted">Section I Part B 与 Section II Part A 提供网页版 Desmos 图形计算器；其余部分禁用。请勿在禁用部分使用计算器。</span></div>
+  <div class="item"><b>📷 作答</b><span class="muted">选择题点击选项；解答题可输入文字或拍照上传。答案自动保存。</span></div>
+  <div class="row" style="justify-content:flex-end"><button class="primary" onclick="startExam()">开始考试 →</button></div>
+</div>
+
+<!-- 休息屏 -->
+<div id="breakView" class="break-screen hidden">
+  <div style="font-size:20px">休息时间</div>
+  <div class="timer" id="breakTimer">10:00</div>
+  <div class="muted" style="color:#94a3b8">休息结束后自动进入 Section II</div>
+</div>
+
+<!-- 考试主界面 -->
+<div id="examView" class="hidden">
+  <div class="take-head">
+    <span class="sec" id="secLabel">Section I, Part A</span>
+    <span class="small" id="segProgress" style="opacity:.75"></span>
+    <span class="viol" id="violBadge">违规 0 次</span>
+    <button class="ghost" id="calcToggle" onclick="toggleCalc()">显示/隐藏 Desmos</button>
+    <span class="timer" id="timer">90:00</span>
+  </div>
+  <div class="take-wrap">
+    <div class="take-main" id="qarea"></div>
+    <div class="calc-col hidden" id="calcCol">
+      <div class="calc-bar"><span>Desmos 图形计算器</span><button class="small" style="margin-left:auto" onclick="desmos && desmos.reset()">清空</button></div>
+      <div id="desmos"></div>
+    </div>
+  </div>
+  <div class="take-foot">
+    <button onclick="prevQ()">← 上一题</button>
+    <span id="qProgress">第 1 / 1 题</span>
+    <button class="primary" onclick="nextQ()">下一题 →</button>
+    <button id="submitBtn" class="primary hidden" onclick="confirmSubmit()">交卷</button>
+    <span class="hint">答案自动保存 · 请勿切屏</span>
+  </div>
+</div>
+
+<!-- 已提交 -->
+<div id="doneView" class="intro hidden">
+  <h2>已交卷</h2>
+  <div class="muted" id="doneMsg">你的答卷已提交，老师批改后会反馈结果。</div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+<script>
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+const ENV_ID = 'civil-prawn-d0gflguvzee35fad8';
+const PART_LABEL = {'1A':'Section I, Part A（禁用计算器）','1B':'Section I, Part B（可用计算器）','2A':'Section II, Part A（可用计算器）','2B':'Section II, Part B（禁用计算器）'};
+let app=null, paperId=new URLSearchParams(location.search).get('paper')||'';
+let userToken='', attToken='', attemptId='', paper=null, questions=[], timingPlan=null;
+let answers={}, flagged=[], violations=0, violLog=[], startedAt=Date.now();
+let segs=[], segIdx=0, qIdx=0, remain=0, tick=null, breakLeft=0, breakTimer=null;
+let desmos=null, lastViolAt=0, submitted=false;
+
+function toast(m){ const t=$('#toast'); t.textContent=m; t.classList.remove('hidden'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.add('hidden'),2600); }
+function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function fmtTime(sec){ sec=Math.max(0,Math.round(sec)); return String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0'); }
+function nowStr(){ const d=new Date(),p=n=>String(n).padStart(2,'0'); return p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds()); }
+function loginCloud(){ app=window.cloudbase.init({env:ENV_ID}); const a=app.auth({persistence:'local'}); return a.getLoginState().then(s=>s?s:a.signInAnonymously()); }
+async function callAi(action,params={}){
+  if(!app) await loginCloud();
+  const r=await app.callFunction({name:'apAiExam',data:{action,...params}});
+  const d=r&&r.result; if(!d) throw new Error('云函数无返回'); if(d.error) throw new Error(d.error); return d;
+}
+function renderMath(el){ if(window.renderMathInElement&&el) renderMathInElement(el,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],throwOnError:false}); }
+
+async function doLogin(){
+  $('#loginMsg').textContent='';
+  if(!paperId){ $('#loginMsg').textContent='链接缺少试卷编号'; return; }
+  try{
+    const r=await callAi('studentLogin',{username:$('#user').value.trim(),password:$('#pass').value});
+    userToken=r.token;
+    await getPaper();
+  }catch(e){ $('#loginMsg').textContent=e.message; }
+}
+async function getPaper(){
+  const r=await callAi('mockGetPaper',{paperId,token:userToken});
+  if(r.status==='submitted'){ showDone('这份试卷你已经提交过了。'); return; }
+  attToken=r.token; attemptId=r.attemptId; paper=r.paper; questions=r.questions||[]; timingPlan=r.timingPlan;
+  answers=r.answers||{}; flagged=r.flagged||[]; violations=Number(r.violations)||0; violLog=r.violationLog||[];
+  buildSegments();
+  $('#introTiming').textContent=describeTiming();
+  $('#loginView').classList.add('hidden'); $('#introView').classList.remove('hidden');
+}
+function describeTiming(){
+  if(!timingPlan) return '本卷计时 90 分钟。';
+  return timingPlan.map(s=>s.rest?('休息 '+s.minutes+' 分钟'):(s.label+' '+s.minutes+' 分钟')).join(' → ');
+}
+function buildSegments(){
+  // timingPlan 段落：rest 段单独处理，其余段按 parts 分组题目
+  segs=[];
+  if(timingPlan&&timingPlan.length){
+    for(const s of timingPlan){
+      if(s.rest){ segs.push({rest:true,minutes:s.minutes,label:'休息',qs:[]}); continue; }
+      const qs=questions.filter(q=>s.parts.includes(q.examPart));
+      segs.push({rest:false,minutes:s.minutes,label:s.label,qs});
+    }
+  } else {
+    segs=[{rest:false,minutes:90,label:'考试',qs:questions.slice()}];
+  }
+  // 未被分区覆盖的题放入第一段
+  const assigned=new Set(segs.flatMap(s=>s.qs.map(q=>q.id)));
+  const left=questions.filter(q=>!assigned.has(q.id));
+  const first=segs.find(s=>!s.rest); if(first) left.forEach(q=>first.qs.push(q));
+  segs=segs.filter(s=>s.rest||s.qs.length);
+}
+
+function startExam(){
+  startedAt=Date.now();
+  $('#introView').classList.add('hidden'); $('#examView').classList.remove('hidden');
+  initDesmos(); bindViolations();
+  enterSeg(0);
+}
+function enterSeg(i){
+  if(i>=segs.length){ doSubmit(); return; }
+  segIdx=i; qIdx=0; const s=segs[i];
+  if(s.rest){ enterBreak(s.minutes); return; }
+  $('#breakView').classList.add('hidden'); $('#examView').classList.remove('hidden');
+  remain=s.minutes*60; secLabel(s); updateCalcVisibility(); renderQ(); startTick();
+}
+function enterBreak(min){
+  $('#examView').classList.add('hidden'); $('#breakView').classList.remove('hidden');
+  breakLeft=min*60; $('#breakTimer').textContent=fmtTime(breakLeft);
+  clearInterval(breakTimer);
+  breakTimer=setInterval(()=>{ breakLeft--; $('#breakTimer').textContent=fmtTime(breakLeft); if(breakLeft<=0){ clearInterval(breakTimer); enterSeg(segIdx+1); } },1000);
+}
+function secLabel(s){
+  const parts=[...new Set(s.qs.map(q=>q.examPart))];
+  $('#secLabel').textContent=s.label+(parts.length?' · '+parts.join(', '):'');
+  $('#segProgress').textContent='第 '+(segIdx+1)+' / '+segs.filter(x=>!x.rest).length+' 部分';
+}
+function startTick(){
+  clearInterval(tick);
+  tick=setInterval(()=>{
+    remain--;
+    $('#timer').textContent=fmtTime(remain);
+    $('#timer').classList.toggle('warn',remain<=300);
+    if(remain<=0){ clearInterval(tick); autoSave(()=>{ toast('本部分时间到'); enterSeg(segIdx+1); }); }
+  },1000);
+  $('#timer').textContent=fmtTime(remain);
+}
+function updateCalcVisibility(){
+  const s=segs[segIdx];
+  const need=!s.rest && s.qs[qIdx] && ['1B','2A'].includes(s.qs[qIdx].examPart);
+  $('#calcCol').classList.toggle('hidden',!need);
+  if(need&&desmos) setTimeout(()=>desmos.resize&&desmos.resize(),100);
+}
+function toggleCalc(){ $('#calcCol').classList.toggle('hidden'); if(desmos) setTimeout(()=>desmos.resize&&desmos.resize(),100); }
+function initDesmos(){
+  if(desmos||!window.Desmos) return;
+  try{
+    desmos=Desmos.GraphingCalculator(document.getElementById('desmos'),{expressions:true,keypad:true,settingsMenu:true,zoomButtons:true});
+  }catch(e){ console.warn('Desmos 初始化失败',e); }
+}
+
+function renderQ(){
+  const s=segs[segIdx]; if(s.rest) return;
+  const q=s.qs[qIdx]; if(!q){ nextSeg(); return; }
+  const a=answers[q.id];
+  let html=`<div class="qblock"><div><span class="qno">第 ${globalNo()} 题</span><span class="hint">${esc(PART_LABEL[q.examPart]||q.examPart)}</span></div>
+    <div class="rendered">${esc(q.stem)}</div>`;
+  if(q.type==='mc'){
+    html+='<div class="opts">'+(q.choices||[]).map(c=>{
+      const picked=String(a||'').toUpperCase()===String(c.label||'').toUpperCase();
+      return `<div class="opt ${picked?'picked':''}" onclick="pick('${esc(q.id)}','${esc(c.label)}')">
+        <span class="ltr">${esc(c.label)}</span><span class="rendered">${esc(c.text)}</span></div>`;
+    }).join('')+'</div>';
+  }else{
+    const isPhoto=typeof a==='string'&&a.startsWith('photo:');
+    html+=`<div class="frq-ans"><div class="frq-toolbar">
+      <button class="small" onclick="attachPhoto('${esc(q.id)}')">📷 拍照/上传作答</button>
+      ${isPhoto?'<button class="small" onclick="clearPhoto(\''+esc(q.id)+'\')">清除照片</button>':''}</div>`;
+    if(isPhoto){ html+=`<img class="frq-photo" src="${esc(a.slice(6))}" alt="作答照片">`; }
+    else{ html+=`<textarea class="frq-textarea" id="frq-${esc(q.id)}" placeholder="在此输入解答（可拍照上传替代）" oninput="setFrq('${esc(q.id)}')">${esc(a||'')}</textarea>`; }
+    html+='</div>';
+  }
+  html+='</div>';
+  $('#qarea').innerHTML=html;
+  $$('#qarea .rendered').forEach(el=>renderMath(el));
+  $('#qProgress').textContent=`第 ${qIdx+1} / ${s.qs.length} 题`;
+  $('#submitBtn').classList.toggle('hidden',!isLastQuestion());
+  $('#calcCol').classList.toggle('hidden',!['1B','2A'].includes(q.examPart));
+  $('#qarea').scrollTop=0;
+  if(desmos) setTimeout(()=>desmos.resize&&desmos.resize(),100);
+}
+function globalNo(){ let n=0; for(let i=0;i<segIdx;i++) n+=segs[i].qs.length; return n+qIdx+1; }
+function isLastQuestion(){ return segIdx===segs.length-1 && qIdx===segs[segIdx].qs.length-1; }
+function pick(qid,label){ answers[qid]=label; renderQ(); autoSave(); }
+function setFrq(qid){ const el=$('#frq-'+qid); if(el){ answers[qid]=el.value; flaggedFlag(qid); } }
+let saveTimer=null;
+function flaggedFlag(qid){ clearTimeout(saveTimer); saveTimer=setTimeout(autoSave,1200); }
+function clearPhoto(qid){ delete answers[qid]; renderQ(); autoSave(); }
+function attachPhoto(qid){
+  const inp=document.createElement('input'); inp.type='file'; inp.accept='image/*'; inp.capture='environment';
+  inp.onchange=async()=>{
+    const f=inp.files[0]; if(!f) return;
+    toast('照片需先上传到云端（请老师开启图床后使用）；当前可先用文字作答。');
+    // 若无图床，压缩为 dataURL 暂存（受自动保存大小限制，建议文字作答）
+    const reader=new FileReader();
+    reader.onload=()=>{ try{ answers[qid]='photo:'+reader.result; renderQ(); autoSave(); }catch(e){ toast('照片过大，请改用文字作答'); } };
+    reader.readAsDataURL(f);
+  };
+  inp.click();
+}
+function nextQ(){ const s=segs[segIdx]; if(qIdx<s.qs.length-1){ qIdx++; renderQ(); } else nextSeg(); }
+function prevQ(){ if(qIdx>0){ qIdx--; renderQ(); } else if(segIdx>0){ toast('已是本部分第一题'); } }
+function nextSeg(){ autoSave(()=>enterSeg(segIdx+1)); }
+
+function autoSave(cb){
+  if(submitted||!attemptId) { if(cb)cb(); return; }
+  callAi('mockSave',{attemptId,token:attToken,answers,flagged,violations,violationLog:violLog})
+    .then(()=>{ if(cb)cb(); }).catch(e=>{ console.warn('保存失败',e); if(cb)cb(); });
+}
+function confirmSubmit(){ if(confirm('确认交卷？交卷后不能再修改答案。')) doSubmit(); }
+function doSubmit(){
+  if(submitted) return; submitted=true;
+  clearInterval(tick); clearInterval(breakTimer);
+  const dur=Math.round((Date.now()-startedAt)/1000);
+  callAi('mockSubmit',{attemptId,token:attToken,answers,violations,violationLog:violLog,durationSeconds:dur})
+    .then(()=>showDone('你的答卷已提交，老师批改后会反馈结果。'))
+    .catch(e=>{ submitted=false; toast('提交失败：'+e.message); });
+}
+function showDone(msg){ $('#loginView').classList.add('hidden'); $('#introView').classList.add('hidden'); $('#examView').classList.add('hidden'); $('#breakView').classList.add('hidden'); $('#doneView').classList.remove('hidden'); $('#doneMsg').textContent=msg; }
+
+// 违规检测：仅记录不锁定
+function bindViolations(){
+  document.addEventListener('visibilitychange',()=>{ if(document.hidden) addViolation('切换标签页/最小化窗口'); });
+  window.addEventListener('blur',()=>addViolation('窗口失去焦点'));
+  document.addEventListener('fullscreenchange',()=>{ if(!document.fullscreenElement) addViolation('退出全屏'); });
+}
+function addViolation(reason){
+  if(submitted||!startedAt) return;
+  const now=Date.now(); if(now-lastViolAt<1200) return; lastViolAt=now;
+  violations++; violLog.push({time:nowStr(),reason});
+  $('#violBadge').textContent='违规 '+violations+' 次';
+  toast('已记录一次违规：'+reason+'（累计 '+violations+' 次）');
+  clearTimeout(saveTimer); saveTimer=setTimeout(autoSave,600);
+}
+
+(async function init(){
+  try{ await loginCloud(); }catch(e){ $('#loginMsg').textContent='云连接失败：'+e.message; }
+})();
+</script>
+</body>
+</html>
