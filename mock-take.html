@@ -17,6 +17,13 @@
   .take-head .timer{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;margin-left:auto}
   .take-head .timer.warn{color:#ffb4a8}
   .take-head .viol{font-size:12px;background:rgba(255,255,255,.15);padding:3px 9px;border-radius:12px}
+  /* 字体缩放控件 */
+  :root{--qscale:1}
+  .font-ctrl{display:inline-flex;align-items:center;gap:2px;background:rgba(255,255,255,.12);border-radius:7px;padding:2px 4px}
+  .font-ctrl button{border:0;background:rgba(255,255,255,.16);color:#fff;width:26px;height:24px;border-radius:5px;font-size:16px;line-height:1;cursor:pointer;font-weight:700}
+  .font-ctrl button:hover{background:rgba(255,255,255,.3)}
+  .font-ctrl button:disabled{opacity:.4;cursor:default}
+  .font-ctrl .fval{font-size:12px;min-width:38px;text-align:center;font-variant-numeric:tabular-nums}
   .take-wrap{display:flex;gap:0;height:calc(100vh - 52px)}
   .take-main{flex:1;overflow:auto;padding:18px 22px;background:#fff;min-width:0}
   .calc-col{width:44%;min-width:340px;border-left:1px solid var(--line);display:flex;flex-direction:column;background:#fafbfc}
@@ -24,18 +31,18 @@
   .calc-bar{padding:7px 10px;font-size:12px;color:var(--muted);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;background:#f0f2f5}
   #desmos{flex:1;min-height:420px}
   .qblock{margin-bottom:22px}
-  .qblock .qno{display:inline-block;background:#eef4ff;color:#2b6cb0;border-radius:5px;padding:2px 9px;font-size:12px;font-weight:600;margin-right:8px}
-  .qblock .rendered{font-size:15px;line-height:1.6}
+  .qblock .qno{display:inline-block;background:#eef4ff;color:#2b6cb0;border-radius:5px;padding:2px 9px;font-size:calc(12px * var(--qscale));font-weight:600;margin-right:8px}
+  .qblock .rendered{font-size:calc(15px * var(--qscale));line-height:1.6}
   .opts{margin-top:10px;display:flex;flex-direction:column;gap:7px}
   .opt{border:1px solid var(--line);border-radius:6px;padding:9px 12px;cursor:pointer;transition:.12s;display:flex;gap:9px;align-items:flex-start}
   .opt:hover{border-color:#2b6cb0;background:#f6faff}
   .opt.picked{border-color:#2b6cb0;background:#e8f2ff;box-shadow:0 0 0 1px #2b6cb0 inset}
-  .opt .ltr{display:inline-flex;align-items:center;justify-content:center;border:1px solid #8494a8;border-radius:50%;width:20px;height:20px;font-size:12px;flex-shrink:0}
+  .opt .ltr{display:inline-flex;align-items:center;justify-content:center;border:1px solid #8494a8;border-radius:50%;width:20px;height:20px;font-size:calc(12px * var(--qscale));flex-shrink:0}
   .opt.picked .ltr{background:#2b6cb0;color:#fff;border-color:#2b6cb0}
-  .opt .rendered{font-size:14px}
+  .opt .rendered{font-size:calc(14px * var(--qscale))}
   .frq-ans{margin-top:10px}
   .frq-toolbar{display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap}
-  .frq-textarea{width:100%;min-height:130px;border:1px solid var(--line);border-radius:6px;padding:9px;font-size:13px;resize:vertical;line-height:1.5}
+  .frq-textarea{width:100%;min-height:130px;border:1px solid var(--line);border-radius:6px;padding:9px;font-size:calc(13px * var(--qscale));resize:vertical;line-height:1.5}
   .frq-photo{max-width:320px;border:1px solid var(--line);border-radius:6px;margin-top:6px;display:block}
   .take-foot{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);padding:9px 16px;display:flex;align-items:center;gap:10px;z-index:15;box-shadow:0 -2px 8px rgba(0,0,0,.05)}
   .take-foot .hint{margin-left:auto}
@@ -94,6 +101,11 @@
     <span class="sec" id="secLabel">Section I, Part A</span>
     <span class="small" id="segProgress" style="opacity:.75"></span>
     <span class="viol" id="violBadge">违规 0 次</span>
+    <span class="font-ctrl" title="调整题目与选项字体大小">
+      <button type="button" id="fontMinus" onclick="changeFont(-1)" aria-label="缩小字体">−</button>
+      <span class="fval" id="fontVal">100%</span>
+      <button type="button" id="fontPlus" onclick="changeFont(1)" aria-label="放大字体">+</button>
+    </span>
     <button class="ghost" id="calcToggle" onclick="toggleCalc()">显示/隐藏 Desmos</button>
     <span class="timer" id="timer">90:00</span>
   </div>
@@ -155,6 +167,19 @@ async function callAi(action,params={}){
   const d=r&&r.result; if(!d) throw new Error('云函数无返回'); if(d.error) throw new Error(d.error); return d;
 }
 function renderMath(el){ if(window.renderMathInElement&&el) renderMathInElement(el,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],throwOnError:false}); }
+// 题目字体缩放
+let qscale=Math.min(2,Math.max(0.8,Number(localStorage.getItem('take_qscale'))||1));
+function applyFont(){
+  document.documentElement.style.setProperty('--qscale',qscale);
+  $('#fontVal').textContent=Math.round(qscale*100)+'%';
+  $('#fontMinus').disabled=qscale<=0.8+1e-9;
+  $('#fontPlus').disabled=qscale>=2-1e-9;
+}
+function changeFont(d){
+  qscale=Math.min(2,Math.max(0.8,Math.round((qscale+d*0.1)*10)/10));
+  try{ localStorage.setItem('take_qscale',String(qscale)); }catch(e){}
+  applyFont();
+}
 
 async function doLogin(){
   $('#loginMsg').textContent='';
@@ -383,6 +408,7 @@ function resumeExam(){
 function addViolation(reason){ onViolation(reason); }
 
 (async function init(){
+  applyFont();
   try{ await loginCloud(); }catch(e){ $('#loginMsg').textContent='云连接失败：'+e.message; }
 })();
 </script>
