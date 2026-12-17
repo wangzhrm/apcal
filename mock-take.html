@@ -43,6 +43,18 @@
   .break-screen .timer{font-size:64px;font-weight:700;font-variant-numeric:tabular-nums}
   .intro{max-width:640px;margin:40px auto}
   .intro .item{border:1px solid var(--line);border-radius:6px;padding:10px 12px;margin:8px 0}
+  /* 违规警告遮罩 */
+  .warn-overlay{position:fixed;inset:0;z-index:1000;background:rgba(15,23,42,.9);display:flex;align-items:center;justify-content:center;padding:20px}
+  .warn-modal{background:#fff;border-radius:14px;max-width:540px;width:100%;padding:28px 30px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.45);border-top:6px solid #d93025}
+  .warn-modal .warn-icon{font-size:46px;line-height:1;margin-bottom:6px}
+  .warn-modal h2{color:#d93025;font-size:22px;margin:0 0 10px}
+  .warn-modal p{font-size:14px;line-height:1.7;color:#333;margin:8px 0;text-align:left}
+  .warn-modal .warn-note{background:#fce8e6;border-left:4px solid #d93025;padding:10px 12px;border-radius:4px;color:#7f1d1d;margin:14px 0}
+  .warn-modal .warn-count{font-size:16px;font-weight:700;color:#d93025;margin:10px 0 18px}
+  .warn-modal button{font-size:15px;padding:10px 18px}
+  /* 说明页的进入全屏提示 */
+  .fs-tip{border-color:#f3b8b3!important;background:#fff6f5}
+  .fs-tip b{color:#d93025}
   .hidden{display:none!important}
 </style>
 </head>
@@ -65,7 +77,8 @@
   <div class="item"><b>⏱ 计时</b><span class="muted" id="introTiming"></span></div>
   <div class="item"><b>🧮 计算器</b><span class="muted">Section I Part B 与 Section II Part A 提供网页版 Desmos 图形计算器；其余部分禁用。请勿在禁用部分使用计算器。</span></div>
   <div class="item"><b>📷 作答</b><span class="muted">选择题点击选项；解答题可输入文字或拍照上传。答案自动保存。</span></div>
-  <div class="row" style="justify-content:flex-end"><button class="primary" onclick="startExam()">开始考试 →</button></div>
+  <div class="item fs-tip"><b>⚠ 全屏与违规（重要）</b><span class="muted">点击「开始考试」后将自动进入全屏。考试期间<strong>切换标签页 / 最小化窗口 / 按 Esc 退出全屏 / 切换到其他软件</strong>都会被记录为违规，并弹出警告。请全程保持本窗口全屏。关闭或刷新页面也会被拦截提醒。</span></div>
+  <div class="row" style="justify-content:flex-end"><button class="primary" onclick="startExam()">我已阅读，进入全屏考试 →</button></div>
 </div>
 
 <!-- 休息屏 -->
@@ -100,6 +113,18 @@
   </div>
 </div>
 
+<!-- 违规警告遮罩 -->
+<div id="warnOverlay" class="warn-overlay hidden">
+  <div class="warn-modal">
+    <div class="warn-icon">⚠</div>
+    <h2>违规警告</h2>
+    <p id="warnReason"></p>
+    <div class="warn-note">考试期间<strong>切换标签页、最小化窗口、按 Esc 退出全屏、切换到其他软件</strong>都会被记录为违规。请保持在全屏答题窗口内，点击下面按钮会重新进入全屏并继续答题。</div>
+    <div class="warn-count" id="warnCount"></div>
+    <button class="primary" onclick="resumeExam()">我已了解，重新进入全屏继续答题</button>
+  </div>
+</div>
+
 <!-- 已提交 -->
 <div id="doneView" class="intro hidden">
   <h2>已交卷</h2>
@@ -117,6 +142,7 @@ let userToken='', attToken='', attemptId='', paper=null, questions=[], timingPla
 let answers={}, flagged=[], violations=0, violLog=[], startedAt=Date.now();
 let segs=[], segIdx=0, qIdx=0, remain=0, tick=null, breakLeft=0, breakTimer=null;
 let desmos=null, lastViolAt=0, submitted=false;
+let examActive=false, paused=false, suppressViolation=false;
 
 function toast(m){ const t=$('#toast'); t.textContent=m; t.classList.remove('hidden'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.add('hidden'),2600); }
 function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
@@ -172,10 +198,21 @@ function buildSegments(){
 }
 
 function startExam(){
-  startedAt=Date.now();
+  startedAt=Date.now(); examActive=true;
   $('#introView').classList.add('hidden'); $('#examView').classList.remove('hidden');
   initDesmos(); bindViolations();
+  requestFull();   // 必须在用户点击的处理函数内请求全屏
   enterSeg(0);
+}
+// 请求全屏（浏览器要求由用户手势触发）
+function requestFull(){
+  try{
+    if(document.fullscreenElement || document.webkitFullscreenElement) return;
+    const el=document.documentElement;
+    const p = el.requestFullscreen ? el.requestFullscreen()
+            : el.webkitRequestFullscreen ? el.webkitRequestFullscreen() : null;
+    if(p && p.catch) p.catch(()=>{});
+  }catch(e){}
 }
 function enterSeg(i){
   if(i>=segs.length){ doSubmit(); return; }
@@ -188,7 +225,7 @@ function enterBreak(min){
   $('#examView').classList.add('hidden'); $('#breakView').classList.remove('hidden');
   breakLeft=min*60; $('#breakTimer').textContent=fmtTime(breakLeft);
   clearInterval(breakTimer);
-  breakTimer=setInterval(()=>{ breakLeft--; $('#breakTimer').textContent=fmtTime(breakLeft); if(breakLeft<=0){ clearInterval(breakTimer); enterSeg(segIdx+1); } },1000);
+  breakTimer=setInterval(()=>{ if(paused) return; breakLeft--; $('#breakTimer').textContent=fmtTime(breakLeft); if(breakLeft<=0){ clearInterval(breakTimer); enterSeg(segIdx+1); } },1000);
 }
 function secLabel(s){
   const parts=[...new Set(s.qs.map(q=>q.examPart))];
@@ -196,8 +233,9 @@ function secLabel(s){
   $('#segProgress').textContent='第 '+(segIdx+1)+' / '+segs.filter(x=>!x.rest).length+' 部分';
 }
 function startTick(){
-  clearInterval(tick);
+  clearInterval(tick); paused=false;
   tick=setInterval(()=>{
+    if(paused) return;   // 违规警告弹窗期间暂停计时
     remain--;
     $('#timer').textContent=fmtTime(remain);
     $('#timer').classList.toggle('warn',remain<=300);
@@ -278,8 +316,13 @@ function compressPhoto(file){
   });
 }
 function attachPhoto(qid){
+  suppressViolation=true;   // 打开文件选择器导致的失焦不计入违规
+  const restore=()=>setTimeout(()=>{ suppressViolation=false; },400);
   const inp=document.createElement('input'); inp.type='file'; inp.accept='image/*'; inp.capture='environment';
+  inp.oncancel=restore;
+  setTimeout(()=>window.addEventListener('focus',restore,{once:true}),0);
   inp.onchange=async()=>{
+    restore();
     const f=inp.files[0]; if(!f) return;
     try{
       toast('正在上传照片…');
@@ -310,20 +353,34 @@ function doSubmit(){
 }
 function showDone(msg){ $('#loginView').classList.add('hidden'); $('#introView').classList.add('hidden'); $('#examView').classList.add('hidden'); $('#breakView').classList.add('hidden'); $('#doneView').classList.remove('hidden'); $('#doneMsg').textContent=msg; }
 
-// 违规检测：仅记录不锁定
+// 违规检测：弹出警告 + 暂停计时 + 一键恢复全屏；切屏/退出全屏由浏览器决定，网页只能在发生后立即拦截提示
 function bindViolations(){
-  document.addEventListener('visibilitychange',()=>{ if(document.hidden) addViolation('切换标签页/最小化窗口'); });
-  window.addEventListener('blur',()=>addViolation('窗口失去焦点'));
-  document.addEventListener('fullscreenchange',()=>{ if(!document.fullscreenElement) addViolation('退出全屏'); });
+  if(bindViolations._done) return; bindViolations._done=true;
+  document.addEventListener('visibilitychange',()=>{ if(document.hidden) onViolation('切换了标签页 / 最小化了窗口'); });
+  window.addEventListener('blur',()=>{ if(!suppressViolation) onViolation('窗口失去焦点（切换到了其他软件或窗口）'); });
+  document.addEventListener('fullscreenchange',()=>{ if(examActive && !document.fullscreenElement && !suppressViolation) onViolation('退出了全屏模式（例如按了 Esc）'); });
+  // 关闭标签页 / 刷新：浏览器允许在动作发生前弹出原生确认框
+  window.addEventListener('beforeunload', e=>{ if(examActive && !submitted){ e.preventDefault(); e.returnValue=''; return ''; } });
 }
-function addViolation(reason){
-  if(submitted||!startedAt) return;
-  const now=Date.now(); if(now-lastViolAt<1200) return; lastViolAt=now;
+function onViolation(reason){
+  if(submitted||!examActive||suppressViolation) return;
+  const now=Date.now(); if(now-lastViolAt<1500) return; lastViolAt=now;
   violations++; violLog.push({time:nowStr(),reason});
   $('#violBadge').textContent='违规 '+violations+' 次';
-  toast('已记录一次违规：'+reason+'（累计 '+violations+' 次）');
   clearTimeout(saveTimer); saveTimer=setTimeout(autoSave,600);
+  // 弹警告并暂停计时，学生确认后恢复
+  paused=true;
+  $('#warnReason').textContent='原因：'+reason+'（'+nowStr()+'）。本次操作已被计入违规。';
+  $('#warnCount').textContent='累计违规 '+violations+' 次';
+  $('#warnOverlay').classList.remove('hidden');
 }
+function resumeExam(){
+  $('#warnOverlay').classList.add('hidden');
+  paused=false;
+  requestFull();
+}
+// 兼容旧调用
+function addViolation(reason){ onViolation(reason); }
 
 (async function init(){
   try{ await loginCloud(); }catch(e){ $('#loginMsg').textContent='云连接失败：'+e.message; }
