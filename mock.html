@@ -48,7 +48,9 @@
 <script src="https://static.cloudbase.net/cloudbase-js-sdk/3.11.2/cloudbase.full.js"></script>
 <script src="admin-gate.js?v=20261217a"></script>
 <script src="qfont.js?v=20261209a"></script>
-<script src="exam-lib.js?v=20261217a"></script>
+<!-- 注意：本页自包含 app/ENV_ID/esc/renderMath/loginCloud，切勿再引入 exam-lib.js，
+     否则其顶层 const app/ENV_ID/esc/renderMath 会与本页 inline 脚本冲突，抛
+     "Identifier ... has already been declared" 导致整段脚本不执行、页面卡在「连接中/加载章节中」。 -->
 </head>
 <body>
 <header>
