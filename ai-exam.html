@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<title>AP Calculus BC · AI 模考组卷</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="exam-style.css?v=20261217a">
+<style>
+  .ai-wrap{max-width:1080px;margin:0 auto;padding:14px}
+  .ch-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;margin:10px 0}
+  .ch-card{border:1px solid var(--line);border-radius:6px;padding:9px 11px;cursor:pointer;background:#fff;transition:.12s}
+  .ch-card:hover{border-color:var(--brand,#2b6cb0);background:#f6faff}
+  .ch-card.sel{border-color:var(--brand,#2b6cb0);background:#e8f2ff;box-shadow:0 0 0 1px var(--brand,#2b6cb0) inset}
+  .ch-card b{font-size:13px}
+  .ch-card .sec-list{font-size:11px;color:var(--muted);margin-top:4px;line-height:1.5}
+  .gen-status{margin:10px 0;padding:9px 12px;border:1px solid var(--line);border-radius:6px;background:#fafbfc;font-size:12px;min-height:20px}
+  .gen-status .ok{color:#1a7f37}.gen-status .run{color:#2b6cb0}
+  .pv-sec{margin-top:12px;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+  .pv-sec>h3{margin:0;background:#f4f7fb;padding:8px 11px;font-size:13px;display:flex;justify-content:space-between;align-items:center}
+  .pv-q{border-top:1px solid var(--line);padding:10px 12px}
+  .pv-q:first-of-type{border-top:none}
+  .pv-q .qhead{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:5px}
+  .pv-q .rendered{font-size:13px;line-height:1.5}
+  .pv-q .opt{padding-left:14px;font-size:12px}
+  .pv-q .opt .right-tag{color:#1a7f37;font-weight:600;margin-left:6px}
+  .pv-tools{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .badge.part{background:#eef4ff;color:#2b6cb0}
+  .badge.calc{background:#fff3e0;color:#b45309}
+  .stat-row{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+  .stat-box{border:1px solid var(--line);border-radius:6px;padding:7px 11px;background:#fff;font-size:12px;min-width:132px}
+  .stat-box b{display:block;font-size:15px;color:var(--brand,#2b6cb0);margin-top:2px}
+  .modal-mask{position:fixed;inset:0;background:rgba(15,23,42,.5);z-index:60;display:flex;align-items:center;justify-content:center;padding:20px}
+  .modal-mask.hidden{display:none}
+  .modal-box{background:#fff;border-radius:8px;max-width:960px;width:100%;max-height:88vh;display:flex;flex-direction:column;box-shadow:0 12px 40px rgba(0,0,0,.25)}
+  .modal-head{padding:12px 16px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px}
+  .modal-body{padding:12px 16px;overflow:auto;flex:1}
+  .swap-q{border:1px solid var(--line);border-radius:6px;padding:8px 10px;margin:6px 0}
+  .swap-q .rendered{font-size:12px;line-height:1.45}
+  .hint{font-size:12px;color:var(--muted)}
+  .locked{opacity:.55;pointer-events:none}
+  .link-box{margin:6px 0;padding:8px 10px;background:#eef8f0;border:1px solid #b7e1c1;border-radius:6px;font-size:12px;word-break:break-all}
+  .link-box a{color:#1a7f37;font-weight:600}
+</style>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script src="https://static.cloudbase.net/cloudbase-js-sdk/3.11.2/cloudbase.full.js"></script>
+<script src="admin-gate.js?v=20261217a"></script>
+<script src="qfont.js?v=20261209a"></script>
+<script src="exam-lib.js?v=20261217a"></script>
+</head>
+<body>
+<header>
+  <h1>AP Calculus BC · AI 模考组卷</h1>
+  <nav>
+    <a href="pdf-import.html">导入 PDF</a>
+    <a href="pdf-import.html?tab=bank">题库</a>
+    <a href="exam-manage.html">学生与组卷</a>
+    <a href="ai-exam.html" class="active">AI 组卷</a>
+    <a href="exam-review.html">阅卷与分析</a>
+    <a href="pdf-import.html?tab=bank&openKp=1">知识点</a>
+    <a href="javascript:void(0)" onclick="adminGate.logout()">退出登录</a>
+  </nav>
+  <span class="status" id="status">连接中…</span>
+</header>
+
+<div class="ai-wrap">
+  <div class="panel">
+    <div class="row"><b>① 选择考查章节</b><span class="muted small">AI 将生成与这些章节相关的 AP Calculus BC 全真模考（可跨章）</span></div>
+    <div id="chGrid" class="ch-grid"><div class="hint">加载章节中…</div></div>
+    <div class="row" style="justify-content:space-between;align-items:center">
+      <button class="small" onclick="selectAllCh(true)">全选章节</button>
+      <button class="small" onclick="selectAllCh(false)">清空</button>
+      <button class="primary" id="genBtn" onclick="generateAll()">生成整卷（42 题）</button>
+    </div>
+    <div class="hint" style="margin-top:6px">结构：Section I Part A 29题/62分钟(禁用计算器) · Part B 13题/38分钟(可用计算器) · Section II Part A 2题/30分钟(可用计算器) · Part B 4题/60分钟(禁用计算器)</div>
+  </div>
+
+  <div class="gen-status" id="genStatus">尚未生成。选择章节后点击「生成整卷」。</div>
+
+  <div id="previewBox"></div>
+
+  <div class="panel" id="commitBox" style="display:none;margin-top:12px">
+    <div class="row"><b>② 确认入库并发布</b></div>
+    <div class="row">
+      <label class="hint">模考标题：</label>
+      <input type="text" id="mockTitle" style="width:300px" placeholder="留空自动用日期时间">
+    </div>
+    <div class="hint">确认后：题目按所属章/节存入题库，来源标记为「模考」，PDF 文件来源为本次生成的日期时间。然后从左侧抽屉选择学生并生成考试链接。</div>
+    <div class="row" style="margin-top:8px"><button class="primary" id="commitBtn" onclick="commitMock()">确认组卷（导入题库）</button></div>
+  </div>
+
+  <!-- 已发布模考（用于重新分发） -->
+  <div class="panel" style="margin-top:12px">
+    <div class="row"><b>已生成的模考</b><button class="small" style="margin-left:auto" onclick="loadMockFiles()">刷新</button></div>
+    <div id="mockList" class="hint">加载中…</div>
+  </div>
+</div>
+
+<!-- 左侧隐藏抽屉 -->
+<div id="aiHot" class="edge-hotzone"></div>
+<div id="aiHandle" class="edge-handle">AI 分发设置</div>
+<aside id="aiDrawer" class="edge-drawer">
+  <div class="row"><b>AI 模考分发</b><button class="small" style="margin-left:auto" onclick="closeEdgeDrawer('ai')">收起</button></div>
+  <div class="panel">
+    <div class="row"><b>① 选择模考</b></div>
+    <div class="row">
+      <label class="hint">来源</label><input class="small" value="模考" disabled style="width:80px">
+      <label class="hint">PDF 文件(日期时间)</label>
+      <select id="distFile" class="small" onchange="onDistFileChange()"><option value="">加载中…</option></select>
+    </div>
+    <div id="distStat" class="stat-row"></div>
+  </div>
+  <div class="panel">
+    <div class="row"><b>② 选择学生</b></div>
+    <div id="distStu" class="row"></div>
+  </div>
+  <div class="panel">
+    <div class="row"><b>③ 生成考试链接</b></div>
+    <div class="hint">Section I 90分钟 · Section II 90分钟 · 全卷为 90分钟→休息10分钟→90分钟</div>
+    <div class="row" style="margin-top:8px">
+      <button class="small" id="pub1Btn" disabled onclick="publish('section1')">生成 Section 1</button>
+      <button class="small" id="pub2Btn" disabled onclick="publish('section2')">生成 Section 2</button>
+      <button class="small" id="pubBothBtn" disabled onclick="publish('both')">生成 Section 1 &amp; 2</button>
+    </div>
+    <div id="pubResult"></div>
+  </div>
+  <div class="panel">
+    <div class="row"><b>违规记录</b><button class="small" style="margin-left:auto" onclick="loadViolations()">查看</button></div>
+    <div id="violationBox" class="hint">点击「查看」显示学生切屏/退出全屏次数。</div>
+  </div>
+</aside>
+
+<!-- 题库换题弹窗 -->
+<div id="swapModal" class="modal-mask hidden">
+  <div class="modal-box">
+    <div class="modal-head">
+      <b id="swapTitle">题库换题</b>
+      <button class="small" style="margin-left:auto" onclick="closeSwap()">关闭</button>
+    </div>
+    <div class="modal-body">
+      <div class="row">
+        <select id="fChapter" class="small" onchange="loadSwapPool()"><option value="">全部章</option></select>
+        <select id="fSection" class="small" onchange="loadSwapPool()"><option value="">全部节</option></select>
+        <select id="fType" class="small" onchange="loadSwapPool()"><option value="">全部题型</option><option value="mc">选择题</option><option value="frq">解答题</option></select>
+        <select id="fPart" class="small" onchange="loadSwapPool()"><option value="">全部分区</option><option value="1A">1A</option><option value="1B">1B</option><option value="2A">2A</option><option value="2B">2B</option></select>
+        <input id="fKeyword" class="small" placeholder="关键词/题号" style="width:130px" oninput="debounceSwap()">
+      </div>
+      <div class="hint" id="swapCount" style="margin:6px 0"></div>
+      <div id="swapList"></div>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+<script>
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+const ENV_ID = 'civil-prawn-d0gflguvzee35fad8';
+const PART_LABEL = {'1A':'Section I, Part A (29题·62分·禁用计算器)','1B':'Section I, Part B (13题·38分·可用计算器)','2A':'Section II, Part A (2题·30分·可用计算器)','2B':'Section II, Part B (4题·60分·禁用计算器)'};
+const PART_ORDER = ['1A','1B','2A','2B'];
+const PART_COUNT = {'1A':29,'1B':13,'2A':2,'2B':4};
+let app = null, outlineData = null, selectedCh = new Set();
+let draft = [];           // 生成的题目数组
+let committedPaperId = '';
+let curSwapIndex = -1, swapTimer = null;
+
+function toast(m){ const t=$('#toast'); t.textContent=m; t.classList.remove('hidden'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.add('hidden'),2600); }
+function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function loginCloud(){
+  app = window.cloudbase.init({ env: ENV_ID });
+  const auth = app.auth({ persistence:'local' });
+  return auth.getLoginState().then(s=> s ? s : auth.signInAnonymously());
+}
+async function callAi(action, params={}){
+  if(!app) await loginCloud();
+  const adminToken = (window.adminGate && adminGate.token && adminGate.token()) || '';
+  const r = await app.callFunction({ name:'apAiExam', data:{ action, ...params, adminToken } });
+  const d = r && r.result;
+  if(!d) throw new Error('云函数无返回');
+  if(d.error) throw new Error(d.error);
+  return d;
+}
+function renderMath(el){ if(window.renderMathInElement && el) renderMathInElement(el,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],throwOnError:false}); }
+
+// ---------- 章节 ----------
+async function loadOutline(){
+  try{
+    outlineData = await callAi('outline');
+    const grid = $('#chGrid');
+    grid.innerHTML = outlineData.chapters.map(c=>{
+      const secs=(c.sections||[]).map(s=>s.no+' '+s.title_zh).join('、');
+      return `<div class="ch-card" data-ch="${esc(c.id)}" onclick="toggleCh('${esc(c.id)}')">
+        <b>第${esc(c.no)}章 ${esc(c.title_zh)}</b>
+        <div class="sec-list">${esc(secs||'（无节）')}</div></div>`;
+    }).join('');
+  }catch(e){ $('#chGrid').innerHTML='<span class="hint" style="color:var(--red)">加载失败：'+esc(e.message)+'</span>'; }
+}
+function toggleCh(id){
+  if(selectedCh.has(id)) selectedCh.delete(id); else selectedCh.add(id);
+  const card=$(`.ch-card[data-ch="${id}"]`); if(card) card.classList.toggle('sel',selectedCh.has(id));
+}
+function selectAllCh(on){
+  selectedCh = on ? new Set(outlineData.chapters.map(c=>c.id)) : new Set();
+  $$('.ch-card').forEach(el=>el.classList.toggle('sel',on));
+}
+
+// ---------- 生成（分四部分，带进度） ----------
+async function generateAll(){
+  if(!selectedCh.size){ toast('请至少选择一个章节'); return; }
+  const btn=$('#genBtn'); btn.classList.add('locked'); btn.textContent='生成中…';
+  draft=[]; committedPaperId=''; $('#commitBox').style.display='none';
+  const status=$('#genStatus');
+  try{
+    for(const part of PART_ORDER){
+      status.innerHTML=`<span class="run">正在生成 ${esc(PART_LABEL[part])} …（约需 20-60 秒）</span>`;
+      const r=await callAi('aiGenerate',{chapterIds:Array.from(selectedCh),part});
+      const qs=r.questions||[];
+      qs.forEach(q=>draft.push(q));
+      status.innerHTML=`<span class="ok">✓ ${esc(PART_LABEL[part])}：已生成 ${qs.length} 题</span>`;
+      renderPreview();
+    }
+    status.innerHTML='<span class="ok">✓ 整卷生成完成，共 '+draft.length+' 题。请预览，可「AI 重出」或「题库换题」。</span>';
+    $('#commitBox').style.display='';
+  }catch(e){ status.innerHTML='<span style="color:var(--red)">生成失败：'+esc(e.message)+'</span>'; toast(e.message); }
+  finally{ btn.classList.remove('locked'); btn.textContent='生成整卷（42 题）'; }
+}
+
+// ---------- 预览 ----------
+function renderPreview(){
+  const box=$('#previewBox');
+  if(!draft.length){ box.innerHTML=''; return; }
+  let html='';
+  for(const part of PART_ORDER){
+    const qs=draft.map((q,i)=>({q,i})).filter(x=>x.q.examPart===part);
+    if(!qs.length) continue;
+    html+=`<div class="pv-sec"><h3><span>${esc(PART_LABEL[part])}</span><span class="badge">${qs.length} 题</span></h3>`;
+    qs.forEach(({q,i})=>{
+      const isMc=q.type==='mc';
+      let opts='';
+      if(isMc){
+        opts=(q.choices||[]).map(c=>{
+          const right=String(c.label).toUpperCase()===String(q.answerMc||'').toUpperCase();
+          return `<div class="opt">${esc(c.label)}. <span class="rendered">${esc(c.text)}</span>${right?'<span class="right-tag">✓ 正确答案</span>':''}</div>`;
+        }).join('');
+      }else{
+        opts=`<div class="hint">参考答案：${esc((q.answerText||'').slice(0,90))}…</div>`;
+      }
+      html+=`<div class="pv-q" data-qi="${i}">
+        <div class="qhead"><b class="badge">第 ${i+1} 题</b><span class="badge part">${esc(part)}</span>
+          ${q.calculator==='yes'?'<span class="badge calc">需计算器/Desmos</span>':''}
+          <span class="hint">${esc(chapterName(q.chapterId))}${q.sectionId?' · '+esc(sectionName(q.sectionId)):''}</span></div>
+        <div class="rendered">${esc(q.stem)}</div>${opts}
+        <div class="pv-tools">
+          <button class="small" onclick="aiRegen(${i})">🔄 AI 重出</button>
+          <button class="small" onclick="openSwap(${i})">📚 题库换题</button>
+          <button class="small" onclick="removeQ(${i})">删除</button>
+        </div></div>`;
+    });
+    html+='</div>';
+  }
+  box.innerHTML=html;
+  $$('#previewBox .rendered').forEach(el=>renderMath(el));
+}
+function chapterName(id){ const c=(outlineData?.chapters||[]).find(x=>x.id===id); return c?('第'+c.no+'章 '+c.title_zh):''; }
+function sectionName(id){ for(const c of (outlineData?.chapters||[])){ const s=(c.sections||[]).find(x=>x.id===id); if(s) return s.no+' '+s.title_zh; } return ''; }
+function removeQ(i){ draft.splice(i,1); renderPreview(); toast('已删除该题'); }
+
+async function aiRegen(i){
+  const q=draft[i]; if(!q) return;
+  toast('AI 重新出题…');
+  try{
+    const r=await callAi('aiRegenOne',{part:q.examPart,chapterIds:Array.from(selectedCh)});
+    const nq=r.question; if(!nq) throw new Error('未返回题目');
+    nq.examPart=q.examPart; nq.calculator=q.calculator;
+    draft[i]=nq; renderPreview(); toast('已用 AI 新题替换');
+  }catch(e){ toast('重出失败：'+e.message); }
+}
+
+// ---------- 题库换题 ----------
+function openSwap(i){
+  curSwapIndex=i;
+  $('#swapModal').classList.remove('hidden');
+  $('#swapTitle').textContent='题库换题 · 替换第 '+(i+1)+' 题（'+PART_LABEL[draft[i].examPart]+'）';
+  // 预填筛选项
+  const chSel=$('#fChapter'), secSel=$('#fSection');
+  chSel.value=draft[i].chapterId||'';
+  updateSecOptions();
+  if(draft[i].sectionId) secSel.value=draft[i].sectionId;
+  $('#fType').value=draft[i].type||'';
+  $('#fPart').value=draft[i].examPart||'';
+  loadSwapPool();
+}
+function closeSwap(){ $('#swapModal').classList.add('hidden'); }
+function debounceSwap(){ clearTimeout(swapTimer); swapTimer=setTimeout(loadSwapPool,300); }
+function updateSecOptions(){
+  const chId=$('#fChapter').value, secSel=$('#fSection');
+  const ch=(outlineData?.chapters||[]).find(c=>c.id===chId);
+  secSel.innerHTML='<option value="">全部节</option>'+((ch?.sections||[]).map(s=>`<option value="${esc(s.id)}">${esc(s.no)} ${esc(s.title_zh)}</option>`).join(''));
+}
+async function loadSwapPool(){
+  try{
+    const r=await callAi('poolForSwap',{
+      chapterIds:$('#fChapter').value?[$('#fChapter').value]:[],
+      sectionIds:$('#fSection').value?[$('#fSection').value]:[],
+      type:$('#fType').value, examPart:$('#fPart').value, keyword:$('#fKeyword').value.trim()
+    });
+    $('#swapCount').textContent='共 '+r.total+' 题（显示前 '+r.questions.length+'）';
+    $('#swapList').innerHTML=r.questions.map(q=>`
+      <div class="swap-q"><div class="row">
+        <span class="badge">${esc(q.number)}</span><span class="badge part">${esc(q.examPart||'-')}</span>
+        <span class="hint">${esc(q.chapterTitle)}</span>
+        <button class="small primary" style="margin-left:auto" onclick="doSwap('${esc(q.id)}')">替换</button></div>
+        <div class="rendered">${esc((q.stem||'').slice(0,180))}</div>
+      </div>`).join('') || '<div class="hint">没有符合条件的题目</div>';
+    $$('#swapList .rendered').forEach(el=>renderMath(el));
+  }catch(e){ $('#swapList').innerHTML='<span style="color:var(--red)">加载失败：'+esc(e.message)+'</span>'; }
+}
+async function doSwap(qid){
+  // 用题库题替换：直接构造题目对象（答案现已可见，因带管理员令牌）
+  try{
+    const r=await callAi('poolForSwap',{keyword:'',type:'',examPart:'',chapterIds:[],sectionIds:[]});
+    const q=(r.questions||[]).find(x=>x.id===qid);
+    if(!q) throw new Error('未找到该题');
+    const old=draft[curSwapIndex];
+    const nq={ id:'swp-'+Date.now(), type:q.type, examPart:old.examPart, calculator:old.calculator,
+      chapterId:q.chapterId, sectionId:q.sectionId, stem:q.stem, choices:q.choices||[],
+      figures:q.figures||[], answerFigures:q.answerFigures||[], answerMc:q.answerMc||'',
+      answerText:q.answerText||'', answerSource:'bank', status:'draft' };
+    draft[curSwapIndex]=nq; closeSwap(); renderPreview(); toast('已用题库题替换');
+  }catch(e){ toast('替换失败：'+e.message); }
+}
+
+// ---------- 入库 ----------
+async function commitMock(){
+  if(!draft.length){ toast('没有可入库的题目'); return; }
+  const btn=$('#commitBtn'); btn.classList.add('locked'); btn.textContent='入库中…';
+  try{
+    const r=await callAi('commitMock',{title:$('#mockTitle').value.trim(),questions:draft});
+    committedPaperId=r.paperId;
+    toast('已入库 '+r.count+' 题，来源「模考」，文件「'+r.stamp+'」');
+    await loadMockFiles();
+    openDrawer('ai');
+  }catch(e){ toast('入库失败：'+e.message); }
+  finally{ btn.classList.remove('locked'); btn.textContent='确认组卷（导入题库）'; }
+}
+
+// ---------- 已生成模考 / 分发 ----------
+async function loadMockFiles(){
+  try{
+    const r=await callAi('listMockFiles');
+    const files=r.files||[]; const papers=r.papers||[];
+    const distSel=$('#distFile');
+    distSel.innerHTML='<option value="">请选择日期时间</option>'+files.map(f=>`<option value="${esc(f.id)}">${esc(f.filename)}</option>`).join('');
+    $('#mockList').innerHTML=papers.length? papers.map(p=>`<div class="row"><span class="badge">${esc(p.title)}</span><span class="hint">${p.count} 题 · ${esc(p.createdAt||'')}</span>
+      <button class="small" style="margin-left:auto" onclick="window.open('ai-exam-take.html?paper=${esc(p.id)}','_blank')">预览考试链接</button></div>`).join('')
+      : '<span class="hint">尚无模考卷。先生成题目并确认入库。</span>';
+  }catch(e){ $('#mockList').innerHTML='<span style="color:var(--red)">加载失败：'+esc(e.message)+'</span>'; }
+}
+async function onDistFileChange(){
+  $('#distStat').innerHTML=''; ['pub1Btn','pub2Btn','pubBothBtn'].forEach(id=>$('#'+id).disabled=true);
+  const fid=$('#distFile').value; if(!fid) return;
+  // 通过 commit 记录反查 paper：listMockFiles 返回的 papers 里含 scope_json.fileId
+  try{
+    const r=await callAi('listMockFiles');
+    const p=(r.papers||[]).find(x=>x.scopeJson && x.scopeJson.fileId===fid) || (r.papers||[]).find(x=>x.fileId===fid);
+    if(p){ $('#distStat').dataset.paperId=p.id; updateDistButtons(); }
+    else { $('#distStat').innerHTML='<span class="hint">该日期未找到对应模考卷</span>'; }
+  }catch(e){ toast(e.message); }
+}
+function updateDistButtons(){
+  const has=!!$('#distStat').dataset.paperId && $$('#distStu input:checked').length>0;
+  ['pub1Btn','pub2Btn','pubBothBtn'].forEach(id=>$('#'+id).disabled=!has);
+}
+async function loadDistStudents(){
+  try{
+    const r=await callAi('studentList');
+    $('#distStu').innerHTML=(r.students||[]).filter(s=>s.active).map(s=>`<label class="badge" style="cursor:pointer">
+      <input type="checkbox" value="${esc(s.id)}" onchange="updateDistButtons()"> ${esc(s.displayName)}</label>`).join('');
+  }catch(e){ $('#distStu').innerHTML='<span style="color:var(--red)">'+esc(e.message)+'</span>'; }
+}
+async function publish(mode){
+  const paperId=$('#distStat').dataset.paperId;
+  const stuIds=$$('#distStu input:checked').map(x=>x.value);
+  if(!paperId||!stuIds.length){ toast('请选择模考日期和学生'); return; }
+  try{
+    const r=await callAi('publishMock',{paperId,mode,studentIds:stuIds});
+    const label=mode==='section1'?'Section 1':(mode==='section2'?'Section 2':'Section 1 & 2');
+    $('#pubResult').innerHTML=( $('#pubResult').innerHTML || '' )+
+      `<div class="link-box">${esc(label)}（${r.students}名学生）：<a href="${esc(r.examUrl)}" target="_blank">${esc(r.examUrl)}</a></div>`;
+    toast(label+' 链接已生成');
+  }catch(e){ toast('发布失败：'+e.message); }
+}
+async function loadViolations(){
+  try{
+    const r=await callAi('violationList');
+    const list=r.list||[];
+    $('#violationBox').innerHTML=list.length? list.map(x=>`<div class="row"><b>${esc(x.studentName)}</b>
+      <span class="hint">违规 ${x.violations} 次 · ${x.status==='submitted'?'已交卷':'未交卷'}</span></div>`).join('')
+      : '<span class="hint">暂无违规记录</span>';
+  }catch(e){ $('#violationBox').innerHTML='<span style="color:var(--red)">'+esc(e.message)+'</span>'; }
+}
+
+// ---------- 左侧抽屉（与 exam-manage 同款） ----------
+function openDrawer(key){
+  const h=$('#'+key+'Handle'), d=$('#'+key+'Drawer');
+  if(h&&d){ d.classList.add('open'); h.classList.add('open'); }
+}
+function closeEdgeDrawer(key){
+  const h=$('#'+key+'Handle'), d=$('#'+key+'Drawer');
+  if(h&&d){ d.classList.remove('open'); h.classList.remove('open'); }
+}
+function bindEdge(key){
+  const hot=$('#'+key+'Hot'), h=$('#'+key+'Handle'), d=$('#'+key+'Drawer');
+  if(!hot||!h||!d) return;
+  hot.addEventListener('mouseenter',()=>openDrawer(key));
+  d.addEventListener('mouseenter',()=>openDrawer(key));
+  d.addEventListener('mouseleave',()=>closeEdgeDrawer(key));
+}
+
+// ---------- 启动 ----------
+(async function init(){
+  bindEdge('ai');
+  try{
+    await loginCloud();
+    $('#status').textContent='已连接';
+  }catch(e){ $('#status').textContent='云连接失败'; toast(e.message); }
+  await loadOutline();
+  await loadDistStudents();
+  await loadMockFiles();
+  if($('#fChapter')) $('#fChapter').innerHTML='<option value="">全部章</option>'+(outlineData?.chapters||[]).map(c=>`<option value="${esc(c.id)}">第${esc(c.no)}章 ${esc(c.title_zh)}</option>`).join('');
+  $('#fChapter').addEventListener('change',()=>{ updateSecOptions(); loadSwapPool(); });
+})();
+</script>
+</body>
+</html>
