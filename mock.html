@@ -6,10 +6,11 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <title>AP Calculus BC · AI 模考组卷</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-<link rel="stylesheet" href="exam-style.css?v=20261217a">
+<link rel="stylesheet" href="exam-style.css?v=20261217b">
 <style>
-  .ai-wrap{max-width:1080px;margin:0 auto;padding:14px}
-  .ch-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;margin:10px 0}
+  /* 中间内容舞台：初始为空，生成/查看学生试卷时才显示内容 */
+  .center-stage{max-width:1160px;margin:0 auto;padding:14px 18px 40px}
+  .ch-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:8px;margin:10px 0}
   .ch-card{border:1px solid var(--line);border-radius:6px;padding:9px 11px;background:#fff;transition:.12s}
   .ch-card:hover{border-color:var(--brand,#2b6cb0);background:#f6faff}
   .ch-card.sel{border-color:var(--brand,#2b6cb0);background:#e8f2ff;box-shadow:0 0 0 1px var(--brand,#2b6cb0) inset}
@@ -54,15 +55,21 @@
   .exam-list{display:flex;flex-direction:column;gap:8px;margin-top:8px}
   .exam-btn{display:block;width:100%;text-align:left;border:1px solid var(--line);border-radius:8px;background:#fff;padding:11px 13px;cursor:pointer;transition:.12s}
   .exam-btn:hover{border-color:var(--brand,#2b6cb0);background:#f6faff}
+  .exam-btn.active{border-color:var(--blue);background:var(--blue-soft);box-shadow:0 0 0 1px var(--blue) inset}
   .exam-btn .eb-title{font-size:13px;font-weight:600;color:var(--brand,#2b6cb0);line-height:1.5}
   .exam-btn .eb-sub{font-size:11px;color:var(--muted);margin-top:3px}
   .exam-btn .eb-sub .badge{margin-right:5px}
   .exam-tools{display:flex;gap:6px;flex-wrap:wrap;padding:7px 12px;margin-top:-2px;border:1px solid var(--line);border-top:0;border-radius:0 0 8px 8px;background:#fafbfc}
-  /* 右侧详情抽屉 */
-  .rt-hotzone{position:fixed;right:0;top:0;bottom:0;width:16px;z-index:30}
-  .rt-drawer{position:fixed;right:0;top:0;bottom:0;z-index:40;width:min(820px,95vw);overflow-y:auto;overscroll-behavior:contain;background:var(--surface);border-left:1px solid var(--line);box-shadow:-3px 0 16px #0002;padding:10px 14px 30px;transform:translateX(101%);transition:transform .18s ease}
-  .rt-drawer.open{transform:translateX(0)}
-  .rt-drawer .panel{box-shadow:none}
+  /* 左侧统一控制台：多列布局 */
+  .ai-console{width:min(1500px,97vw);padding:12px 14px 28px}
+  .console-head{display:flex;align-items:flex-start;gap:14px;position:sticky;top:-12px;z-index:5;background:var(--surface);padding:4px 0 10px;border-bottom:1px solid var(--line);margin-bottom:10px}
+  .console-head > div:first-child{flex:1}
+  .console-head b{font-size:15px}
+  .console-grid{display:grid;grid-template-columns:1.06fr .92fr .82fr 1.12fr;gap:10px;align-items:start}
+  .console-grid > .console-col{min-width:0}
+  .console-grid > .console-col > .panel{padding:10px 11px;margin-bottom:10px}
+  .console-grid .panel-title{font-size:13px;font-weight:650;color:var(--brand,#2b6cb0);margin-bottom:6px}
+  .submission-scroll{max-height:calc(100vh - 190px);overflow-y:auto;overscroll-behavior:contain;padding-right:3px}
   .stu-status{display:inline-flex;align-items:center;gap:4px}
   .dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:0 0 auto}
   .dot.ok{background:#1a7f37}.dot.run{background:#2b6cb0}.dot.no{background:#cbd5e0}
@@ -74,6 +81,8 @@
   .md-qcard .opt.picked{color:#b45309;font-weight:600}
   .md-qcard .opt.right{color:#1a7f37;font-weight:600}
   .md-ans{padding:5px 8px;background:#f6f8fb;border-radius:5px;margin-top:4px}
+  @media(max-width:1180px){.console-grid{grid-template-columns:1fr 1fr}}
+  @media(max-width:760px){.console-grid{grid-template-columns:1fr}.ai-console{width:94vw}}
 </style>
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
@@ -99,85 +108,108 @@
   <span class="status" id="status">连接中…</span>
 </header>
 
-<div class="ai-wrap">
-  <div class="panel">
-    <div class="row"><b>① 选择考查章节</b><span class="muted small">AI 将生成与这些章节相关的 AP Calculus BC 全真模考（可跨章）</span></div>
-    <div id="chGrid" class="ch-grid"><div class="hint">加载章节中…</div></div>
-    <div class="row" style="justify-content:space-between;align-items:center">
-      <button class="small" onclick="selectAllCh(true)">全选章节</button>
-      <button class="small" onclick="selectAllCh(false)">清空</button>
-      <button class="primary" id="genBtn" onclick="generateAll()">生成整卷（42 题）</button>
-    </div>
-    <div class="hint" style="margin-top:6px">结构：Section I Part A 29题/62分钟(禁用计算器) · Part B 13题/38分钟(可用计算器) · Section II Part A 2题/30分钟(可用计算器) · Part B 4题/60分钟(禁用计算器)</div>
-  </div>
-
-  <div class="gen-status" id="genStatus">尚未生成。选择章节后点击「生成整卷」。</div>
-
+<!-- 中间区域：只在生成试卷或查看学生试卷时显示内容 -->
+<main id="stage" class="center-stage">
+  <div class="gen-status" id="genStatus" style="display:none"></div>
   <div id="previewBox"></div>
+  <div id="detailBox"></div>
+</main>
 
-  <div class="panel" id="commitBox" style="display:none;margin-top:12px">
-    <div class="row"><b>② 确认入库并发布</b></div>
-    <div class="row">
-      <label class="hint">模考标题：</label>
-      <input type="text" id="mockTitle" style="width:300px" placeholder="留空自动用日期时间">
-    </div>
-    <div class="hint">确认后：题目按所属章/节存入题库，来源标记为「模考」，PDF 文件来源为本次生成的日期时间。然后从左侧抽屉选择学生并生成考试链接。</div>
-    <div class="row" style="margin-top:8px"><button class="primary" id="commitBtn" onclick="commitMock()">确认组卷（导入题库）</button></div>
-  </div>
-
-  <!-- 已发布的模考考试：大按钮列表 -->
-  <div class="panel" style="margin-top:12px">
-    <div class="row"><b>已发布的模考考试</b><span class="hint">点大按钮查看分发学生与判分；点下方小按钮复制链接/查看试卷</span>
-      <button class="small" style="margin-left:auto" onclick="loadPublishedExams()">刷新</button></div>
-    <div id="examList" class="exam-list"><div class="hint">加载中…</div></div>
-  </div>
-
-  <!-- 母卷（模考组卷），供左侧抽屉分发时选择日期时间 -->
-  <div class="panel" style="margin-top:12px">
-    <div class="row"><b>模考组卷（母卷）</b><span class="hint">确认入库后在此选日期时间并分发；已发布考试见上方列表</span></div>
-    <div id="mockList" class="hint">加载中…</div>
-  </div>
-</div>
-
-<!-- 左侧隐藏抽屉 -->
+<!-- 左侧统一控制台：组卷 → 入库 → 分发 → 已发布考试 → 学生判分 -->
 <div id="aiHot" class="edge-hotzone"></div>
-<div id="aiHandle" class="edge-handle">AI 分发设置</div>
-<aside id="aiDrawer" class="edge-drawer">
-  <div class="row"><b>AI 模考分发</b><button class="small" style="margin-left:auto" onclick="closeEdgeDrawer('ai')">收起</button></div>
-  <div class="panel">
-    <div class="row"><b>① 选择模考</b><button class="small" style="margin-left:auto" onclick="refreshDrawer()">刷新</button></div>
+<div id="aiHandle" class="edge-handle">AI 模考控制台</div>
+<aside id="aiDrawer" class="edge-drawer wide ai-console">
+  <div class="console-head">
+    <div>
+      <b>AP 模考控制台</b>
+      <div class="hint">左侧集中完成组卷、入库、分发与判分；生成题目与学生试卷显示在中间。</div>
+    </div>
     <div class="row">
-      <label class="hint">来源</label><input class="small" value="模考" disabled style="width:80px">
-      <label class="hint">PDF 文件(日期时间)</label>
-      <select id="distFile" class="small" onchange="onDistFileChange()"><option value="">加载中…</option></select>
+      <button class="small" id="pinBtn" onclick="togglePinDrawer()">固定</button>
+      <button class="small" onclick="closeEdgeDrawer('ai',true)">收起</button>
     </div>
-    <div id="distStat" class="stat-row"></div>
   </div>
-  <div class="panel">
-    <div class="row"><b>② 选择学生</b></div>
-    <div id="distStu" class="row"></div>
-  </div>
-  <div class="panel">
-    <div class="row"><b>③ 生成考试链接</b></div>
-    <div class="hint">Section I 90分钟 · Section II 90分钟 · 全卷为 90分钟→休息10分钟→90分钟</div>
-    <div class="row" style="margin-top:8px">
-      <button class="small" id="pub1Btn" disabled onclick="publish('section1')">生成 Section 1</button>
-      <button class="small" id="pub2Btn" disabled onclick="publish('section2')">生成 Section 2</button>
-      <button class="small" id="pubBothBtn" disabled onclick="publish('both')">生成 Section 1 &amp; 2</button>
-    </div>
-    <div id="pubResult"></div>
-  </div>
-  <div class="panel">
-    <div class="row"><b>违规记录</b><button class="small" style="margin-left:auto" onclick="loadViolations()">查看</button></div>
-    <div id="violationBox" class="hint">点击「查看」显示学生切屏/退出全屏次数。</div>
-  </div>
-</aside>
+  <div class="console-grid">
+    <!-- 第一列：章节选择 + 生成 + 入库 -->
+    <section class="console-col">
+      <div class="panel">
+        <div class="panel-title">① 选择考查章节</div>
+        <div class="hint">默认全选所有章及其节；展开某章后可取消部分节。</div>
+        <div id="chGrid" class="ch-grid"><div class="hint">加载章节中…</div></div>
+        <div class="row" style="justify-content:space-between;align-items:center">
+          <button class="small" onclick="selectAllCh(true)">全选章节</button>
+          <button class="small" onclick="selectAllCh(false)">清空</button>
+          <button class="primary" id="genBtn" onclick="generateAll()">生成整卷（42 题）</button>
+        </div>
+        <div class="hint" style="margin-top:6px">结构：Section I Part A 29题/62分钟(禁用计算器) · Part B 13题/38分钟(可用计算器) · Section II Part A 2题/30分钟(可用计算器) · Part B 4题/60分钟(禁用计算器)</div>
+      </div>
+      <div class="panel" id="commitBox" style="display:none">
+        <div class="panel-title">② 确认入库并发布</div>
+        <div class="row">
+          <label class="hint">模考标题：</label>
+          <input type="text" id="mockTitle" style="width:260px" placeholder="留空自动用日期时间">
+        </div>
+        <div class="hint" style="margin-top:6px">确认后题目按章/节入库，来源标为「模考」；随后在第二列选择日期时间与学生分发。</div>
+        <div class="row" style="margin-top:8px"><button class="primary" id="commitBtn" onclick="commitMock()">确认组卷（导入题库）</button></div>
+      </div>
+    </section>
 
-<!-- 右侧：已发布模考的学生分发 / 判分 / 详情抽屉 -->
-<div id="mdHot" class="rt-hotzone"></div>
-<aside id="mdDrawer" class="rt-drawer">
-  <div class="row"><b id="mdTitle">模考考试</b><button class="small" style="margin-left:auto" onclick="closeMdDrawer()">收起</button></div>
-  <div id="mdBody"><div class="hint">加载中…</div></div>
+    <!-- 第二列：母卷 + 分发 + 违规 -->
+    <section class="console-col">
+      <div class="panel">
+        <div class="panel-title">模考组卷（母卷）</div>
+        <div class="hint">确认入库后，在此选择日期时间并分发。</div>
+        <div id="mockList" class="hint" style="margin-top:6px">加载中…</div>
+      </div>
+      <div class="panel">
+        <div class="row"><b>① 选择模考</b><button class="small" style="margin-left:auto" onclick="refreshDrawer()">刷新</button></div>
+        <div class="row" style="margin-top:6px">
+          <label class="hint">来源</label><input class="small" value="模考" disabled style="width:70px">
+          <label class="hint">PDF 文件(日期时间)</label>
+          <select id="distFile" class="small" onchange="onDistFileChange()"><option value="">加载中…</option></select>
+        </div>
+        <div id="distStat" class="stat-row"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-title">② 选择学生</div>
+        <div id="distStu" class="row"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-title">③ 生成考试链接</div>
+        <div class="hint">Section I 90分钟 · Section II 90分钟 · 全卷为 90分钟→休息10分钟→90分钟</div>
+        <div class="row" style="margin-top:8px">
+          <button class="small" id="pub1Btn" disabled onclick="publish('section1')">生成 Section 1</button>
+          <button class="small" id="pub2Btn" disabled onclick="publish('section2')">生成 Section 2</button>
+          <button class="small" id="pubBothBtn" disabled onclick="publish('both')">生成 Section 1 &amp; 2</button>
+        </div>
+        <div id="pubResult"></div>
+      </div>
+      <div class="panel">
+        <div class="row"><b>违规记录</b><button class="small" style="margin-left:auto" onclick="loadViolations()">查看</button></div>
+        <div id="violationBox" class="hint" style="margin-top:6px">点击「查看」显示学生切屏/退出全屏次数。</div>
+      </div>
+    </section>
+
+    <!-- 第三列：已发布考试 -->
+    <section class="console-col">
+      <div class="panel">
+        <div class="row"><b>已发布的模考考试</b><button class="small" style="margin-left:auto" onclick="loadPublishedExams()">刷新</button></div>
+        <div class="hint" style="margin-top:4px">点大按钮查看该场考试的学生名单与判分；下方小按钮复制链接/查看试卷。</div>
+        <div id="examList" class="exam-list"><div class="hint">加载中…</div></div>
+      </div>
+    </section>
+
+    <!-- 第四列：点击已发布考试后显示学生分发/判分 -->
+    <section class="console-col">
+      <div class="panel" id="examOpsPanel">
+        <div class="row"><b id="mdTitle">考试分发与判分</b><button class="small" style="margin-left:auto" onclick="refreshExamOps()">刷新</button></div>
+        <div class="hint" style="margin-top:4px">点击第三列的已发布模考大按钮后，这里显示分发学生、提交状态与判分入口。</div>
+        <div id="submissionBox" class="submission-scroll" style="margin-top:8px">
+          <div class="hint">尚未选择模考考试。</div>
+        </div>
+      </div>
+    </section>
+  </div>
 </aside>
 
 <!-- 题库换题弹窗 -->
@@ -217,6 +249,9 @@ function allSecsSelected(chId){ const all=secsOf(chId); return all.length>0 && a
 let draft = [];           // 生成的题目数组
 let committedPaperId = '';
 let curSwapIndex = -1, swapTimer = null, swapCache = [];
+let expandedCh = new Set();  // 左侧抽屉中展开显示“节”的章
+let drawerPinned = false;    // 左侧控制台是否固定（不随鼠标离开收起）
+let curExamId = '';          // 当前在左侧第四列查看的已发布模考
 
 function toast(m){ const t=$('#toast'); t.textContent=m; t.classList.remove('hidden'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.add('hidden'),2600); }
 function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
@@ -254,6 +289,7 @@ async function loadOutline(){
     // 默认：全选所有章、每章全选其所有节
     selectedCh = new Set(outlineData.chapters.map(c=>c.id));
     chSecSel = {};
+    expandedCh = new Set();
     outlineData.chapters.forEach(c=>{ chSecSel[c.id] = new Set((c.sections||[]).map(s=>s.id)); });
     renderChGrid();
   }catch(e){ $('#chGrid').innerHTML='<span class="hint" style="color:var(--red)">加载失败：'+esc(e.message)+'</span>'; }
@@ -273,9 +309,9 @@ function renderChGrid(){
         <input type="checkbox" class="ch-cb" ${selectedCh.has(c.id)?'checked':''} data-ch="${esc(c.id)}" onchange="toggleCh('${esc(c.id)}',this.checked)" onclick="event.stopPropagation()">
         <b class="ch-title" onclick="toggleCard('${esc(c.id)}')">第${esc(c.no)}章 ${esc(c.title_zh)}</b>
         <span class="ch-meta">${meta}</span>
-        ${all.length?'<span class="ch-exp" title="展开/收起节" onclick="toggleCard(\''+esc(c.id)+'\')">▸</span>':''}
+        ${all.length?'<span class="ch-exp" title="展开/收起节" onclick="toggleCard(\''+esc(c.id)+'\')">'+(expandedCh.has(c.id)?'▾':'▸')+'</span>':''}
       </div>
-      <div class="sec-wrap" style="display:none">${secHtml}</div>
+      <div class="sec-wrap" style="display:${expandedCh.has(c.id)?'':'none'}">${secHtml}</div>
     </div>`;
   }).join('');
 }
@@ -284,7 +320,8 @@ function toggleCard(id){
   const card=$(`.ch-card[data-ch="${id}"]`); if(!card) return;
   const wrap=card.querySelector('.sec-wrap'); if(!wrap) return;
   const exp=card.querySelector('.ch-exp');
-  const open = wrap.style.display==='none';
+  const open = !expandedCh.has(id);
+  if(open) expandedCh.add(id); else expandedCh.delete(id);
   wrap.style.display = open ? '' : 'none';
   if(exp) exp.textContent = open ? '▾' : '▸';
 }
@@ -322,6 +359,16 @@ function hasGeneratableScope(){
   return ok;
 }
 
+// ---------- 中间内容舞台 ----------
+// preview：生成题目预览；detail：学生试卷详情；none：初始空白
+function showStage(which){
+  const gen=$('#genStatus'), pv=$('#previewBox'), dt=$('#detailBox');
+  if(!gen||!pv||!dt) return;
+  gen.style.display = which==='preview' ? '' : 'none';
+  pv.style.display  = which==='preview' ? '' : 'none';
+  dt.style.display  = which==='detail'  ? '' : 'none';
+}
+
 // ---------- 生成（分四部分，带进度） ----------
 async function generateAll(){
   if(!selectedCh.size){ toast('请至少选择一个章节'); return; }
@@ -329,6 +376,9 @@ async function generateAll(){
   const btn=$('#genBtn'); btn.classList.add('locked'); btn.textContent='生成中…';
   draft=[]; committedPaperId=''; $('#commitBox').style.display='none';
   const status=$('#genStatus');
+  showStage('preview');
+  status.innerHTML='<span class="run">正在连接 AI，准备生成整卷…</span>';
+  closeEdgeDrawer('ai',true);   // 让出中间区域，实时显示生成进度与题目
   try{
     for(const part of PART_ORDER){
       status.innerHTML=`<span class="run">正在生成 ${esc(PART_LABEL[part])} …（约需 20-60 秒）</span>`;
@@ -338,7 +388,7 @@ async function generateAll(){
       status.innerHTML=`<span class="ok">✓ ${esc(PART_LABEL[part])}：已生成 ${qs.length} 题</span>`;
       renderPreview();
     }
-    status.innerHTML='<span class="ok">✓ 整卷生成完成，共 '+draft.length+' 题。请预览，可「AI 重出」或「题库换题」。</span>';
+    status.innerHTML='<span class="ok">✓ 整卷生成完成，共 '+draft.length+' 题。可直接在中间预览；需要入库时从左侧抽屉点「确认组卷」。</span>';
     $('#commitBox').style.display='';
   }catch(e){ status.innerHTML='<span style="color:var(--red)">生成失败：'+esc(e.message)+'</span>'; toast(e.message); }
   finally{ btn.classList.remove('locked'); btn.textContent='生成整卷（42 题）'; }
@@ -488,7 +538,11 @@ async function refreshDrawer(){
 async function onDistFileChange(){
   $('#distStat').innerHTML=''; ['pub1Btn','pub2Btn','pubBothBtn'].forEach(id=>$('#'+id).disabled=true);
   const fid=$('#distFile').value;
-  if(!fid){ if($('#distFile').selectedIndex>0 && /加载失败/.test($('#distFile').options[0].text)) await loadMockFiles(); return; }
+  if(!fid){
+    const sel=$('#distFile');
+    if(sel.options[0] && /加载失败/.test(sel.options[0].text)) await loadMockFiles();
+    return;
+  }
   // 通过 commit 记录反查 paper：listMockFiles 返回的 papers 里含 scope_json.fileId
   try{
     const r=await callAi('listMockFiles');
@@ -538,19 +592,18 @@ async function loadViolations(){
   }catch(e){ $('#violationBox').innerHTML='<span style="color:var(--red)">'+esc(e.message)+'</span>'; }
 }
 
-// ---------- 已发布模考考试：大按钮列表 + 右侧学生/判分/详情 ----------
+// ---------- 已发布模考考试：大按钮列表 + 同抽屉第四列学生/判分 ----------
 let examsCache = [];
 async function loadPublishedExams(){
   try{
     const r=await callAi('publishedExams');
     examsCache=r.exams||[];
     const box=$('#examList');
-    if(!examsCache.length){ box.innerHTML='<div class="hint">尚无已发布的模考。先在上方组卷入库、再从左侧抽屉分发学生。</div>'; return; }
+    if(!examsCache.length){ box.innerHTML='<div class="hint">尚无已发布的模考。先在左侧第一列组卷入库，再在第二列分发学生。</div>'; return; }
     box.innerHTML=examsCache.map(e=>{
-      const sn=(e.studentNames||[]).join('、');
       const subCount=e.studentCount?Math.round(e.submitted/e.studentCount*100):0;
       return `<div>
-        <button class="exam-btn" onclick="openExam('${esc(e.id)}')">
+        <button class="exam-btn${e.id===curExamId?' active':''}" onclick="openExam('${esc(e.id)}')">
           <div class="eb-title">${esc(e.examLabel)}</div>
           <div class="eb-sub"><span class="badge">${e.questionCount} 题</span><span class="badge">${e.studentCount} 名学生</span>
             <span class="badge ${e.submitted?'ok':''}">已提交 ${e.submitted}/${e.studentCount}（${subCount}%）</span>
@@ -560,7 +613,7 @@ async function loadPublishedExams(){
           <button class="small primary" title="复制学生考试链接" onclick="examUrl('${esc(e.id)}')">URL</button>
           <button class="small" title="打开干净试卷（不含答案）" onclick="examView('${esc(e.id)}',0)">查看</button>
           <button class="small" title="打开教师答案页" onclick="examView('${esc(e.id)}',1)">查看答案</button>
-          <button class="small" title="把本卷题目载回上方草稿，可修改后重新入库" onclick="examCopy('${esc(e.id)}')">复制</button>
+          <button class="small" title="把本卷题目载回中间预览，可修改后重新入库" onclick="examCopy('${esc(e.id)}')">复制</button>
           <button class="small danger" title="删除该模考考试及全部作答成绩" onclick="examDelete('${esc(e.id)}')">删除</button>
         </div>
       </div>`;
@@ -592,10 +645,10 @@ async function examCopy(id){
       stem:q.stem, choices:q.choices||[], figures:q.figures||[], answerFigures:q.answerFigures||[],
       answerMc:q.answerMc||'', answerText:q.answerText||'', answerSource:'copy', status:'draft' }));
     if(!qs.length) throw new Error('该试卷没有题目');
-    if(!confirm('将本卷 '+qs.length+' 道题载入上方草稿（可修改后重新入库）。当前草稿会被覆盖，继续？')) return;
+    if(!confirm('将本卷 '+qs.length+' 道题载入中间预览草稿（可修改后重新入库）。当前草稿会被覆盖，继续？')) return;
     draft=qs; committedPaperId=''; $('#commitBox').style.display='';
-    renderPreview(); window.scrollTo({top:0,behavior:'smooth'});
-    toast('已复制 '+qs.length+' 题到草稿');
+    renderPreview(); showStage('preview'); closeEdgeDrawer('ai',true);
+    toast('已复制 '+qs.length+' 题到中间预览');
   }catch(e){ toast('复制失败：'+e.message); }
 }
 async function examDelete(id){
@@ -605,17 +658,20 @@ async function examDelete(id){
   catch(e){ toast('删除失败：'+e.message); }
 }
 
-// 右侧抽屉
-function openMdDrawer(){ const d=$('#mdDrawer'); if(d) d.classList.add('open'); }
-function closeMdDrawer(){ const d=$('#mdDrawer'); if(d) d.classList.remove('open'); }
-let curExamId='';
+// ---------- 左侧第四列：已发布模考的学生 / 判分 ----------
 async function openExam(id){
   curExamId=id;
   const e=examsCache.find(x=>x.id===id)||{};
-  $('#mdTitle').textContent=e.examLabel||'模考考试';
-  $('#mdBody').innerHTML='<div class="hint">加载学生中…</div>';
-  openMdDrawer();
-  await loadExamSubmissions();
+  $('#mdTitle').textContent=e.examLabel||'考试分发与判分';
+  $('#submissionBox').innerHTML='<div class="hint">加载学生中…</div>';
+  const panel=$('#examOpsPanel'); if(panel) panel.style.borderColor='var(--blue)';
+  openDrawer('ai');
+  await Promise.allSettled([loadPublishedExamsSafe(), loadExamSubmissions()]);
+}
+async function loadPublishedExamsSafe(){ try{ await loadPublishedExams(); }catch(e){} }
+async function refreshExamOps(){
+  if(curExamId){ await loadExamSubmissions(); toast('已刷新学生状态'); }
+  else $('#submissionBox').innerHTML='<div class="hint">尚未选择模考考试。</div>';
 }
 async function loadExamSubmissions(){
   if(!curExamId) return;
@@ -640,14 +696,14 @@ async function loadExamSubmissions(){
         <span class="hint">${esc(s.username||'')}</span>
       </div></div>`;
     }).join('') || '<div class="hint">（无）</div>';
-    $('#mdBody').innerHTML=`
+    $('#submissionBox').innerHTML=`
       <div class="panel">
         <div class="row"><b>分发明细</b><span class="hint">共 ${subs.length} 人 · 已提交 ${submitted.length} · 未提交 ${notSub.length}${avg!=null?' · 选择题平均 '+avg+'%':''}</span></div>
-        <div class="hint" style="margin-bottom:6px">点学生名查看试卷内容、学生答案与参考答案。自动判分仅计选择题（每题 1.19 分），解答题需人工批改。</div>
+        <div class="hint" style="margin-top:4px">点学生名在网页中间查看试卷、学生答案与参考答案。自动判分仅计选择题（每题 1.19 分），解答题需人工批改。</div>
       </div>
       <div class="panel"><div class="row"><b>✅ 已提交（${submitted.length}）</b></div>${rows(submitted)}</div>
       <div class="panel"><div class="row"><b>⏳ 未提交 / 进行中（${notSub.length}）</b></div>${rows(notSub)}</div>`;
-  }catch(e){ $('#mdBody').innerHTML='<span style="color:var(--red)">加载失败：'+esc(e.message)+'</span>'; }
+  }catch(e){ $('#submissionBox').innerHTML='<span style="color:var(--red)">加载失败：'+esc(e.message)+'</span>'; }
 }
 function fmt(n){ const v=Number(n)||0; return Number.isInteger(v)?String(v):(Math.round(v*100)/100).toString(); }
 async function mdRetake(attemptId){
@@ -660,15 +716,26 @@ async function mdRemove(studentId){
   try{ await callAi('mockStudentRemove',{paperId:curExamId,studentId}); toast('已移除'); await loadExamSubmissions(); await loadPublishedExams(); }
   catch(e){ toast(e.message); }
 }
-// 学生详情：试卷内容 + 学生答案 + 参考答案
+function backToExamOps(){
+  showStage(curExamId?'none':'preview');
+  if(curExamId){ openDrawer('ai'); loadExamSubmissions(); }
+}
+// 学生详情：显示在网页中间（不再使用右侧抽屉）
 async function openStuDetail(attemptId,studentId){
   if(!attemptId){ toast('该学生尚未打开试卷，暂无作答'); return; }
-  $('#mdBody').innerHTML='<div class="hint">加载作答详情…</div>';
+  showStage('detail');
+  $('#detailBox').innerHTML='<div class="panel"><div class="hint">加载作答详情…</div></div>';
+  closeEdgeDrawer('ai',true);
   try{
     const d=await callAi('mockExamDetail',{attemptId});
     const total=Math.round(d.scores.reduce((n,s)=>n+(Number(s.points)||0),0)*100)/100;
     const max=Math.round(d.scores.reduce((n,s)=>n+(Number(s.maxPoints)||0),0)*100)/100;
-    const head=`<div class="panel"><div class="row"><button class="small" onclick="loadExamSubmissions()">← 返回名单</button><b style="margin-left:6px">${esc(d.student.displayName)} · 作答详情</b></div>
+    const label=(examsCache.find(x=>x.id===curExamId)||{}).examLabel||'';
+    const nav=`<div class="panel"><div class="row">
+      <button class="small" onclick="backToExamOps()">← 返回学生名单</button>
+      ${draft.length?'<button class="small" onclick="showStage(\'preview\')">查看生成预览</button>':''}
+      <span class="hint" style="margin-left:auto">${esc(label)}</span></div></div>`;
+    const head=`<div class="panel"><div class="row"><b>${esc(d.student.displayName)} · 作答详情</b></div>
       <div class="hint">提交：${d.attempt.submittedAt?esc(d.attempt.submittedAt):'未提交'} · 得分 ${fmt(total)} / ${fmt(max)}（仅选择题自动判分；解答题满分含在总分内待人工批改）</div></div>`;
     const cards=d.questions.map((q,i)=>{
       const sc=d.scores.find(x=>x.questionId===q.id)||{};
@@ -692,21 +759,26 @@ async function openStuDetail(attemptId,studentId){
         <div class="md-ans small"><b>学生答案：</b>${ansShown}</div>
         <div class="md-ans small"><b>参考答案：</b><span class="rendered">${refHtml}</span></div></div>`;
     }).join('');
-    const back=`<div class="row" style="margin-bottom:8px"><button class="small" onclick="loadExamSubmissions()">← 返回学生列表</button>
-      <span class="hint" style="margin-left:auto">${esc((examsCache.find(x=>x.id===curExamId)||{}).examLabel||'')}</span></div>`;
-    $('#mdBody').innerHTML=back+head+cards;
-    $$('#mdBody .rendered').forEach(el=>renderMath(el));
-  }catch(e){ $('#mdBody').innerHTML='<span class="hint" style="color:var(--red)">'+esc(e.message)+'</span>'; }
+    $('#detailBox').innerHTML=nav+head+cards;
+    $$('#detailBox .rendered').forEach(el=>renderMath(el));
+  }catch(e){ $('#detailBox').innerHTML='<div class="panel"><span class="hint" style="color:var(--red)">'+esc(e.message)+'</span></div>'; }
 }
 
-// ---------- 左侧抽屉（与 exam-manage 同款） ----------
+// ---------- 左侧抽屉：可固定，避免多列操作时误收起 ----------
 function openDrawer(key){
   const h=$('#'+key+'Handle'), d=$('#'+key+'Drawer');
   if(h&&d){ d.classList.add('open'); h.classList.add('open'); }
 }
-function closeEdgeDrawer(key){
+function closeEdgeDrawer(key, force=false){
+  if(key==='ai' && drawerPinned && !force) return;
   const h=$('#'+key+'Handle'), d=$('#'+key+'Drawer');
   if(h&&d){ d.classList.remove('open'); h.classList.remove('open'); }
+}
+function togglePinDrawer(){
+  drawerPinned=!drawerPinned;
+  const btn=$('#pinBtn');
+  if(btn){ btn.textContent=drawerPinned?'已固定':'固定'; btn.classList.toggle('primary',drawerPinned); }
+  if(drawerPinned) openDrawer('ai');
 }
 function bindEdge(key){
   const hot=$('#'+key+'Hot'), h=$('#'+key+'Handle'), d=$('#'+key+'Drawer');
@@ -718,14 +790,8 @@ function bindEdge(key){
 
 // ---------- 启动 ----------
 (async function init(){
+  showStage('none');
   bindEdge('ai');
-  // 右侧详情抽屉：鼠标移到右缘弹出，鼠标移入保持、移出收起
-  const rhot=$('#mdHot'), rd=$('#mdDrawer');
-  if(rhot&&rd){
-    rhot.addEventListener('mouseenter',openMdDrawer);
-    rd.addEventListener('mouseenter',openMdDrawer);
-    rd.addEventListener('mouseleave',closeMdDrawer);
-  }
   try{
     await loginCloud();
     $('#status').textContent='已连接';
