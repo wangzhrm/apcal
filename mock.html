@@ -61,15 +61,20 @@
   .exam-btn .eb-sub .badge{margin-right:5px}
   .exam-tools{display:flex;gap:6px;flex-wrap:wrap;padding:7px 12px;margin-top:-2px;border:1px solid var(--line);border-top:0;border-radius:0 0 8px 8px;background:#fafbfc}
   /* 左侧统一控制台：多列布局 */
-  .ai-console{width:min(1500px,97vw);padding:12px 14px 28px}
+  .ai-console{width:min(1180px,96vw);padding:12px 16px 28px}
   .console-head{display:flex;align-items:flex-start;gap:14px;position:sticky;top:-12px;z-index:5;background:var(--surface);padding:4px 0 10px;border-bottom:1px solid var(--line);margin-bottom:10px}
   .console-head > div:first-child{flex:1}
   .console-head b{font-size:15px}
-  .console-grid{display:grid;grid-template-columns:1.06fr .92fr .82fr 1.12fr;gap:10px;align-items:start}
+  .console-tabs{display:inline-flex;gap:4px;background:#f3f6fb;border:1px solid var(--line);border-radius:7px;padding:3px}
+  .console-tabs button{border:0;background:transparent;border-radius:5px;padding:5px 16px;font-size:12px;color:var(--muted)}
+  .console-tabs button.active{background:var(--blue);color:#fff;box-shadow:0 1px 3px #0002}
+  .console-grid{display:grid;grid-template-columns:1.06fr .94fr;gap:14px;align-items:start}
   .console-grid > .console-col{min-width:0}
-  .console-grid > .console-col > .panel{padding:10px 11px;margin-bottom:10px}
+  .console-grid > .console-col > .panel{padding:12px 14px;margin-bottom:12px}
   .console-grid .panel-title{font-size:13px;font-weight:650;color:var(--brand,#2b6cb0);margin-bottom:6px}
-  .submission-scroll{max-height:calc(100vh - 190px);overflow-y:auto;overscroll-behavior:contain;padding-right:3px}
+  .ai-console[data-tab="compose"] .console-col[data-group="review"],
+  .ai-console[data-tab="review"] .console-col[data-group="compose"]{display:none}
+  .submission-scroll{max-height:calc(100vh - 230px);overflow-y:auto;overscroll-behavior:contain;padding-right:3px}
   .stu-status{display:inline-flex;align-items:center;gap:4px}
   .dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:0 0 auto}
   .dot.ok{background:#1a7f37}.dot.run{background:#2b6cb0}.dot.no{background:#cbd5e0}
@@ -81,8 +86,7 @@
   .md-qcard .opt.picked{color:#b45309;font-weight:600}
   .md-qcard .opt.right{color:#1a7f37;font-weight:600}
   .md-ans{padding:5px 8px;background:#f6f8fb;border-radius:5px;margin-top:4px}
-  @media(max-width:1180px){.console-grid{grid-template-columns:1fr 1fr}}
-  @media(max-width:760px){.console-grid{grid-template-columns:1fr}.ai-console{width:94vw}}
+  @media(max-width:820px){.console-grid{grid-template-columns:1fr}.ai-console{width:94vw}.console-tabs button{padding:5px 12px}}
 </style>
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
@@ -118,20 +122,24 @@
 <!-- 左侧统一控制台：组卷 → 入库 → 分发 → 已发布考试 → 学生判分 -->
 <div id="aiHot" class="edge-hotzone"></div>
 <div id="aiHandle" class="edge-handle">AI 模考控制台</div>
-<aside id="aiDrawer" class="edge-drawer wide ai-console">
+<aside id="aiDrawer" class="edge-drawer wide ai-console" data-tab="compose">
   <div class="console-head">
     <div>
       <b>AP 模考控制台</b>
-      <div class="hint">左侧集中完成组卷、入库、分发与判分；生成题目与学生试卷显示在中间。</div>
+      <div class="hint">组卷：选章 / 生成 / 入库 / 分发　·　阅卷：已发布试卷 / 学生作答 / 判分</div>
     </div>
     <div class="row">
+      <div class="console-tabs">
+        <button id="tabCompose" class="active" onclick="setConsoleTab('compose')">组卷</button>
+        <button id="tabReview" onclick="setConsoleTab('review')">阅卷</button>
+      </div>
       <button class="small" id="pinBtn" onclick="togglePinDrawer()">固定</button>
       <button class="small" onclick="closeEdgeDrawer('ai',true)">收起</button>
     </div>
   </div>
   <div class="console-grid">
     <!-- 第一列：章节选择 + 生成 + 入库 -->
-    <section class="console-col">
+    <section class="console-col" data-group="compose">
       <div class="panel">
         <div class="panel-title">① 选择考查章节</div>
         <div class="hint">默认全选所有章及其节；展开某章后可取消部分节。</div>
@@ -155,7 +163,7 @@
     </section>
 
     <!-- 第二列：母卷 + 分发 + 违规 -->
-    <section class="console-col">
+    <section class="console-col" data-group="compose">
       <div class="panel">
         <div class="panel-title">模考组卷（母卷）</div>
         <div class="hint">确认入库后，在此选择日期时间并分发。</div>
@@ -191,7 +199,7 @@
     </section>
 
     <!-- 第三列：已发布考试 -->
-    <section class="console-col">
+    <section class="console-col" data-group="review">
       <div class="panel">
         <div class="row"><b>已发布的模考考试</b><button class="small" style="margin-left:auto" onclick="loadPublishedExams()">刷新</button></div>
         <div class="hint" style="margin-top:4px">点大按钮查看该场考试的学生名单与判分；下方小按钮复制链接/查看试卷。</div>
@@ -200,10 +208,10 @@
     </section>
 
     <!-- 第四列：点击已发布考试后显示学生分发/判分 -->
-    <section class="console-col">
+    <section class="console-col" data-group="review">
       <div class="panel" id="examOpsPanel">
         <div class="row"><b id="mdTitle">考试分发与判分</b><button class="small" style="margin-left:auto" onclick="refreshExamOps()">刷新</button></div>
-        <div class="hint" style="margin-top:4px">点击第三列的已发布模考大按钮后，这里显示分发学生、提交状态与判分入口。</div>
+        <div class="hint" style="margin-top:4px">点击同一标签下「已发布的模考考试」大按钮后，这里显示分发学生、提交状态与判分入口。</div>
         <div id="submissionBox" class="submission-scroll" style="margin-top:8px">
           <div class="hint">尚未选择模考考试。</div>
         </div>
@@ -508,6 +516,7 @@ async function commitMock(){
     committedPaperId=r.paperId;
     toast('已入库 '+r.count+' 题，来源「模考」，文件「'+r.stamp+'」');
     await loadMockFiles();
+    setConsoleTab('compose');
     openDrawer('ai');
   }catch(e){ toast('入库失败：'+e.message); }
   finally{ btn.classList.remove('locked'); btn.textContent='确认组卷（导入题库）'; }
@@ -665,6 +674,7 @@ async function openExam(id){
   $('#mdTitle').textContent=e.examLabel||'考试分发与判分';
   $('#submissionBox').innerHTML='<div class="hint">加载学生中…</div>';
   const panel=$('#examOpsPanel'); if(panel) panel.style.borderColor='var(--blue)';
+  setConsoleTab('review');
   openDrawer('ai');
   await Promise.allSettled([loadPublishedExamsSafe(), loadExamSubmissions()]);
 }
@@ -718,7 +728,7 @@ async function mdRemove(studentId){
 }
 function backToExamOps(){
   showStage(curExamId?'none':'preview');
-  if(curExamId){ openDrawer('ai'); loadExamSubmissions(); }
+  if(curExamId){ setConsoleTab('review'); openDrawer('ai'); loadExamSubmissions(); }
 }
 // 学生详情：显示在网页中间（不再使用右侧抽屉）
 async function openStuDetail(attemptId,studentId){
@@ -764,6 +774,17 @@ async function openStuDetail(attemptId,studentId){
   }catch(e){ $('#detailBox').innerHTML='<div class="panel"><span class="hint" style="color:var(--red)">'+esc(e.message)+'</span></div>'; }
 }
 
+// ---------- 左侧抽屉：两个标签页（组卷 / 阅卷） ----------
+function setConsoleTab(tab){
+  const d=$('#aiDrawer'); if(!d) return;
+  const t=(tab==='review')?'review':'compose';
+  d.dataset.tab=t;
+  const bc=$('#tabCompose'), br=$('#tabReview');
+  if(bc) bc.classList.toggle('active',t==='compose');
+  if(br) br.classList.toggle('active',t==='review');
+  d.scrollTop=0;
+}
+
 // ---------- 左侧抽屉：可固定，避免多列操作时误收起 ----------
 function openDrawer(key){
   const h=$('#'+key+'Handle'), d=$('#'+key+'Drawer');
@@ -791,6 +812,7 @@ function bindEdge(key){
 // ---------- 启动 ----------
 (async function init(){
   showStage('none');
+  setConsoleTab('compose');
   bindEdge('ai');
   try{
     await loginCloud();
