@@ -164,7 +164,7 @@ const PART_COUNT = {'1A':29,'1B':13,'2A':2,'2B':4};
 let app = null, outlineData = null, selectedCh = new Set();
 let draft = [];           // 生成的题目数组
 let committedPaperId = '';
-let curSwapIndex = -1, swapTimer = null;
+let curSwapIndex = -1, swapTimer = null, swapCache = [];
 
 function toast(m){ const t=$('#toast'); t.textContent=m; t.classList.remove('hidden'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.add('hidden'),2600); }
 function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
@@ -306,23 +306,23 @@ async function loadSwapPool(){
       sectionIds:$('#fSection').value?[$('#fSection').value]:[],
       type:$('#fType').value, examPart:$('#fPart').value, keyword:$('#fKeyword').value.trim()
     });
-    $('#swapCount').textContent='共 '+r.total+' 题（显示前 '+r.questions.length+'）';
-    $('#swapList').innerHTML=r.questions.map(q=>`
+    swapCache=r.questions||[];
+    $('#swapCount').textContent='共 '+r.total+' 题（显示前 '+swapCache.length+'）';
+    $('#swapList').innerHTML=swapCache.map((q,idx)=>`
       <div class="swap-q"><div class="row">
         <span class="badge">${esc(q.number)}</span><span class="badge part">${esc(q.examPart||'-')}</span>
         <span class="hint">${esc(q.chapterTitle)}</span>
-        <button class="small primary" style="margin-left:auto" onclick="doSwap('${esc(q.id)}')">替换</button></div>
+        <button class="small primary" style="margin-left:auto" onclick="doSwap(${idx})">替换</button></div>
         <div class="rendered">${esc((q.stem||'').slice(0,180))}</div>
       </div>`).join('') || '<div class="hint">没有符合条件的题目</div>';
     $$('#swapList .rendered').forEach(el=>renderMath(el));
   }catch(e){ $('#swapList').innerHTML='<span style="color:var(--red)">加载失败：'+esc(e.message)+'</span>'; }
 }
-async function doSwap(qid){
-  // 用题库题替换：直接构造题目对象（答案现已可见，因带管理员令牌）
+async function doSwap(idx){
+  // 用题库题替换：从当前筛选结果缓存取（答案已随管理员令牌返回）
   try{
-    const r=await callAi('poolForSwap',{keyword:'',type:'',examPart:'',chapterIds:[],sectionIds:[]});
-    const q=(r.questions||[]).find(x=>x.id===qid);
-    if(!q) throw new Error('未找到该题');
+    const q=swapCache[idx];
+    if(!q) throw new Error('未找到该题，请重新筛选');
     const old=draft[curSwapIndex];
     const nq={ id:'swp-'+Date.now(), type:q.type, examPart:old.examPart, calculator:old.calculator,
       chapterId:q.chapterId, sectionId:q.sectionId, stem:q.stem, choices:q.choices||[],
@@ -365,7 +365,14 @@ async function onDistFileChange(){
   try{
     const r=await callAi('listMockFiles');
     const p=(r.papers||[]).find(x=>x.scopeJson && x.scopeJson.fileId===fid) || (r.papers||[]).find(x=>x.fileId===fid);
-    if(p){ $('#distStat').dataset.paperId=p.id; updateDistButtons(); }
+    if(p){
+      $('#distStat').dataset.paperId=p.id;
+      const pc=(p.scopeJson&&p.scopeJson.partCount)||{};
+      const cfg={'1A':'Part A · 62分钟','1B':'Part B · 38分钟','2A':'Part A · 30分钟','2B':'Part B · 60分钟'};
+      const secOf=x=>x.startsWith('1')?'Section I':'Section II';
+      $('#distStat').innerHTML=PART_ORDER.map(k=>`<div class="stat-box">${secOf(k)} ${cfg[k]}<b>${pc[k]||0} 题</b></div>`).join('');
+      updateDistButtons();
+    }
     else { $('#distStat').innerHTML='<span class="hint">该日期未找到对应模考卷</span>'; }
   }catch(e){ toast(e.message); }
 }
