@@ -10,11 +10,19 @@
 <style>
   .ai-wrap{max-width:1080px;margin:0 auto;padding:14px}
   .ch-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;margin:10px 0}
-  .ch-card{border:1px solid var(--line);border-radius:6px;padding:9px 11px;cursor:pointer;background:#fff;transition:.12s}
+  .ch-card{border:1px solid var(--line);border-radius:6px;padding:9px 11px;background:#fff;transition:.12s}
   .ch-card:hover{border-color:var(--brand,#2b6cb0);background:#f6faff}
   .ch-card.sel{border-color:var(--brand,#2b6cb0);background:#e8f2ff;box-shadow:0 0 0 1px var(--brand,#2b6cb0) inset}
   .ch-card b{font-size:13px}
-  .ch-card .sec-list{font-size:11px;color:var(--muted);margin-top:4px;line-height:1.5}
+  .ch-card .ch-row{display:flex;align-items:center;gap:6px}
+  .ch-card .ch-cb{flex:0 0 auto;cursor:pointer;width:15px;height:15px}
+  .ch-card .ch-title{cursor:pointer;flex:1}
+  .ch-card .ch-meta{font-size:10px;color:var(--muted);white-space:nowrap}
+  .ch-card .ch-exp{cursor:pointer;color:var(--muted);font-size:12px;padding:0 2px;user-select:none}
+  .ch-card .sec-box{margin-top:7px;padding-top:6px;border-top:1px dashed var(--line)}
+  .ch-card .sec-item{display:flex;align-items:center;gap:6px;font-size:11px;line-height:1.75;color:inherit;cursor:pointer}
+  .ch-card .sec-item input{cursor:pointer;width:13px;height:13px;margin:0}
+  .ch-card .sec-item.off{opacity:.45}
   .gen-status{margin:10px 0;padding:9px 12px;border:1px solid var(--line);border-radius:6px;background:#fafbfc;font-size:12px;min-height:20px}
   .gen-status .ok{color:#1a7f37}.gen-status .run{color:#2b6cb0}
   .pv-sec{margin-top:12px;border:1px solid var(--line);border-radius:6px;overflow:hidden}
@@ -163,7 +171,11 @@ const ENV_ID = 'civil-prawn-d0gflguvzee35fad8';
 const PART_LABEL = {'1A':'Section I, Part A (29题·62分·禁用计算器)','1B':'Section I, Part B (13题·38分·可用计算器)','2A':'Section II, Part A (2题·30分·可用计算器)','2B':'Section II, Part B (4题·60分·禁用计算器)'};
 const PART_ORDER = ['1A','1B','2A','2B'];
 const PART_COUNT = {'1A':29,'1B':13,'2A':2,'2B':4};
-let app = null, outlineData = null, selectedCh = new Set();
+let app = null, outlineData = null, selectedCh = new Set();   // 勾选的章 id
+let chSecSel = {};   // chId -> Set(节id)：每章实际参与生成的节，默认全选该章节；取消某章勾选时其节一并失效
+function secsOf(chId){ return ((outlineData?.chapters||[]).find(c=>c.id===chId)?.sections)||[]; }
+function selSecsOf(chId){ return chSecSel[chId] || new Set(); }
+function allSecsSelected(chId){ const all=secsOf(chId); return all.length>0 && all.every(s=>selSecsOf(chId).has(s.id)); }
 let draft = [];           // 生成的题目数组
 let committedPaperId = '';
 let curSwapIndex = -1, swapTimer = null, swapCache = [];
@@ -190,34 +202,88 @@ function renderMath(el){ if(window.renderMathInElement && el) renderMathInElemen
 async function loadOutline(){
   try{
     outlineData = await callAi('outline');
-    const grid = $('#chGrid');
-    grid.innerHTML = outlineData.chapters.map(c=>{
-      const secs=(c.sections||[]).map(s=>s.no+' '+s.title_zh).join('、');
-      return `<div class="ch-card" data-ch="${esc(c.id)}" onclick="toggleCh('${esc(c.id)}')">
-        <b>第${esc(c.no)}章 ${esc(c.title_zh)}</b>
-        <div class="sec-list">${esc(secs||'（无节）')}</div></div>`;
-    }).join('');
+    // 默认：全选所有章、每章全选其所有节
+    selectedCh = new Set(outlineData.chapters.map(c=>c.id));
+    chSecSel = {};
+    outlineData.chapters.forEach(c=>{ chSecSel[c.id] = new Set((c.sections||[]).map(s=>s.id)); });
+    renderChGrid();
   }catch(e){ $('#chGrid').innerHTML='<span class="hint" style="color:var(--red)">加载失败：'+esc(e.message)+'</span>'; }
 }
-function toggleCh(id){
-  if(selectedCh.has(id)) selectedCh.delete(id); else selectedCh.add(id);
-  const card=$(`.ch-card[data-ch="${id}"]`); if(card) card.classList.toggle('sel',selectedCh.has(id));
+function renderChGrid(){
+  const grid = $('#chGrid');
+  grid.innerHTML = outlineData.chapters.map(c=>{
+    const all = c.sections||[];
+    const chosen = selSecsOf(c.id);
+    const secHtml = all.length ? `<div class="sec-box">${all.map(s=>
+      `<label class="sec-item${chosen.has(s.id)?'':' off'}" onclick="event.stopPropagation()">
+         <input type="checkbox" ${chosen.has(s.id)?'checked':''} data-ch="${esc(c.id)}" data-sec="${esc(s.id)}" onchange="toggleSec('${esc(c.id)}','${esc(s.id)}',this.checked,this)">
+         <span>${esc(s.no)} ${esc(s.title_zh)}</span></label>`).join('')}</div>` : '';
+    const meta = all.length ? (allSecsSelected(c.id) ? '全部节' : `已选 ${chosen.size}/${all.length} 节`) : '无分节';
+    return `<div class="ch-card${selectedCh.has(c.id)?' sel':''}" data-ch="${esc(c.id)}">
+      <div class="ch-row">
+        <input type="checkbox" class="ch-cb" ${selectedCh.has(c.id)?'checked':''} data-ch="${esc(c.id)}" onchange="toggleCh('${esc(c.id)}',this.checked)" onclick="event.stopPropagation()">
+        <b class="ch-title" onclick="toggleCard('${esc(c.id)}')">第${esc(c.no)}章 ${esc(c.title_zh)}</b>
+        <span class="ch-meta">${meta}</span>
+        ${all.length?'<span class="ch-exp" title="展开/收起节" onclick="toggleCard(\''+esc(c.id)+'\')">▸</span>':''}
+      </div>
+      <div class="sec-wrap" style="display:none">${secHtml}</div>
+    </div>`;
+  }).join('');
+}
+// 点击章标题/箭头：展开或收起该章的节列表（不改变勾选）
+function toggleCard(id){
+  const card=$(`.ch-card[data-ch="${id}"]`); if(!card) return;
+  const wrap=card.querySelector('.sec-wrap'); if(!wrap) return;
+  const exp=card.querySelector('.ch-exp');
+  const open = wrap.style.display==='none';
+  wrap.style.display = open ? '' : 'none';
+  if(exp) exp.textContent = open ? '▾' : '▸';
+}
+// 勾选/取消整章：取消时该章恢复为全选节（下次勾选仍默认全选），勾选时重置为全选节
+function toggleCh(id, checked){
+  if(checked){ selectedCh.add(id); chSecSel[id] = new Set(secsOf(id).map(s=>s.id)); }
+  else selectedCh.delete(id);
+  const card=$(`.ch-card[data-ch="${id}"]`); if(card) card.classList.toggle('sel',checked);
+  renderChGrid();
+}
+// 勾选/取消某个节：只影响该章的节集合；章勾选状态不变（章 unchecked 时节选择不生效）
+function toggleSec(chId, secId, checked, el){
+  const set = chSecSel[chId] || (chSecSel[chId]=new Set());
+  if(checked) set.add(secId); else set.delete(secId);
+  // 局部刷新，避免整表重绘导致展开状态丢失
+  const card=$(`.ch-card[data-ch="${chId}"]`); if(!card) return;
+  const item = el && el.closest ? el.closest('.sec-item') : null;
+  if(item) item.classList.toggle('off',!checked);
+  const all=secsOf(chId), chosen=selSecsOf(chId);
+  const meta=card.querySelector('.ch-meta');
+  if(meta) meta.textContent = allSecsSelected(chId)?'全部节':`已选 ${chosen.size}/${all.length} 节`;
 }
 function selectAllCh(on){
   selectedCh = on ? new Set(outlineData.chapters.map(c=>c.id)) : new Set();
-  $$('.ch-card').forEach(el=>el.classList.toggle('sel',on));
+  if(on) outlineData.chapters.forEach(c=>{ chSecSel[c.id]=new Set((c.sections||[]).map(s=>s.id)); });
+  renderChGrid();
+}
+
+// 汇总当前选中的节 id（只统计被勾选章里的节）
+function selectedSectionIds(){ const out=[]; selectedCh.forEach(chId=>{ selSecsOf(chId).forEach(sid=>out.push(sid)); }); return out; }
+// 是否有可生成的范围：勾选章里有选中节，或该章本身无分节（整章参与）
+function hasGeneratableScope(){
+  let ok=false;
+  selectedCh.forEach(chId=>{ if(secsOf(chId).length===0 || selSecsOf(chId).size>0) ok=true; });
+  return ok;
 }
 
 // ---------- 生成（分四部分，带进度） ----------
 async function generateAll(){
   if(!selectedCh.size){ toast('请至少选择一个章节'); return; }
+  if(!hasGeneratableScope()){ toast('请至少选择一个节'); return; }
   const btn=$('#genBtn'); btn.classList.add('locked'); btn.textContent='生成中…';
   draft=[]; committedPaperId=''; $('#commitBox').style.display='none';
   const status=$('#genStatus');
   try{
     for(const part of PART_ORDER){
       status.innerHTML=`<span class="run">正在生成 ${esc(PART_LABEL[part])} …（约需 20-60 秒）</span>`;
-      const r=await callAi('aiGenerate',{chapterIds:Array.from(selectedCh),part});
+      const r=await callAi('aiGenerate',{chapterIds:Array.from(selectedCh),sectionIds:selectedSectionIds(),part});
       const qs=r.questions||[];
       qs.forEach(q=>draft.push(q));
       status.innerHTML=`<span class="ok">✓ ${esc(PART_LABEL[part])}：已生成 ${qs.length} 题</span>`;
@@ -273,7 +339,7 @@ async function aiRegen(i){
   const q=draft[i]; if(!q) return;
   toast('AI 重新出题…');
   try{
-    const r=await callAi('aiRegenOne',{part:q.examPart,chapterIds:Array.from(selectedCh)});
+    const r=await callAi('aiRegenOne',{part:q.examPart,chapterIds:Array.from(selectedCh),sectionIds:selectedSectionIds()});
     const nq=r.question; if(!nq) throw new Error('未返回题目');
     nq.examPart=q.examPart; nq.calculator=q.calculator;
     draft[i]=nq; renderPreview(); toast('已用 AI 新题替换');
