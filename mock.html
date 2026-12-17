@@ -57,7 +57,7 @@
     <a href="pdf-import.html">导入 PDF</a>
     <a href="pdf-import.html?tab=bank">题库</a>
     <a href="exam-manage.html">学生与组卷</a>
-    <a href="ai-exam.html" class="active">AI 组卷</a>
+    <a href="mock.html" class="active">AI 组卷</a>
     <a href="exam-review.html">阅卷与分析</a>
     <a href="pdf-import.html?tab=bank&openKp=1">知识点</a>
     <a href="javascript:void(0)" onclick="adminGate.logout()">退出登录</a>
@@ -354,7 +354,7 @@ async function loadMockFiles(){
     const distSel=$('#distFile');
     distSel.innerHTML='<option value="">请选择日期时间</option>'+files.map(f=>`<option value="${esc(f.id)}">${esc(f.filename)}</option>`).join('');
     $('#mockList').innerHTML=papers.length? papers.map(p=>`<div class="row"><span class="badge">${esc(p.title)}</span><span class="hint">${p.count} 题 · ${esc(p.createdAt||'')}</span>
-      <button class="small" style="margin-left:auto" onclick="window.open('ai-exam-take.html?paper=${esc(p.id)}','_blank')">预览考试链接</button></div>`).join('')
+      <button class="small" style="margin-left:auto" onclick="window.open('mock-take.html?paper=${esc(p.id)}','_blank')">预览考试链接</button></div>`).join('')
       : '<span class="hint">尚无模考卷。先生成题目并确认入库。</span>';
   }catch(e){ $('#mockList').innerHTML='<span style="color:var(--red)">加载失败：'+esc(e.message)+'</span>'; }
 }
