@@ -256,15 +256,37 @@ function setFrq(qid){ const el=$('#frq-'+qid); if(el){ answers[qid]=el.value; fl
 let saveTimer=null;
 function flaggedFlag(qid){ clearTimeout(saveTimer); saveTimer=setTimeout(autoSave,1200); }
 function clearPhoto(qid){ delete answers[qid]; renderQ(); autoSave(); }
+function compressPhoto(file){
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onerror=()=>reject(new Error('读取图片失败'));
+    reader.onload=()=>{
+      const img=new Image();
+      img.onerror=()=>reject(new Error('图片解析失败'));
+      img.onload=()=>{
+        const MAX=1400; let w=img.width,h=img.height;
+        if(w>MAX||h>MAX){ const r=Math.min(MAX/w,MAX/h); w=Math.round(w*r); h=Math.round(h*r); }
+        const c=document.createElement('canvas'); c.width=w; c.height=h;
+        c.getContext('2d').drawImage(img,0,0,w,h);
+        const dataUrl=c.toDataURL('image/jpeg',0.8);
+        if(dataUrl.length>8*1024*1024) reject(new Error('图片过大，请换一张分辨率更低的照片'));
+        else resolve(dataUrl);
+      };
+      img.src=reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
 function attachPhoto(qid){
   const inp=document.createElement('input'); inp.type='file'; inp.accept='image/*'; inp.capture='environment';
   inp.onchange=async()=>{
     const f=inp.files[0]; if(!f) return;
-    toast('照片需先上传到云端（请老师开启图床后使用）；当前可先用文字作答。');
-    // 若无图床，压缩为 dataURL 暂存（受自动保存大小限制，建议文字作答）
-    const reader=new FileReader();
-    reader.onload=()=>{ try{ answers[qid]='photo:'+reader.result; renderQ(); autoSave(); }catch(e){ toast('照片过大，请改用文字作答'); } };
-    reader.readAsDataURL(f);
+    try{
+      toast('正在上传照片…');
+      const dataUrl=await compressPhoto(f);
+      const r=await callAi('uploadAnswerPhoto',{attemptId,token:attToken,questionId:qid,imageBase64:dataUrl});
+      answers[qid]=r.answer; renderQ(); autoSave(); toast('照片已上传');
+    }catch(e){ toast('上传失败：'+e.message); }
   };
   inp.click();
 }
