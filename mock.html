@@ -145,7 +145,7 @@
 <aside id="aiDrawer" class="edge-drawer">
   <div class="row"><b>AI 模考分发</b><button class="small" style="margin-left:auto" onclick="closeEdgeDrawer('ai')">收起</button></div>
   <div class="panel">
-    <div class="row"><b>① 选择模考</b></div>
+    <div class="row"><b>① 选择模考</b><button class="small" style="margin-left:auto" onclick="refreshDrawer()">刷新</button></div>
     <div class="row">
       <label class="hint">来源</label><input class="small" value="模考" disabled style="width:80px">
       <label class="hint">PDF 文件(日期时间)</label>
@@ -225,14 +225,25 @@ function loginCloud(){
   const auth = app.auth({ persistence:'local' });
   return auth.getLoginState().then(s=> s ? s : auth.signInAnonymously());
 }
-async function callAi(action, params={}){
+// 只读类 action 在云函数冷启动/部署窗口偶发失败时自动重试（登录失效不重试）
+const READ_ACTIONS = new Set(['outline','studentList','listMockFiles','publishedExams','violationList']);
+async function callAi(action, params={}, _retry=0){
   if(!app) await loginCloud();
   const adminToken = (window.adminGate && adminGate.token && adminGate.token()) || '';
-  const r = await app.callFunction({ name:'apAiExam', data:{ action, ...params, adminToken } });
-  const d = r && r.result;
-  if(!d) throw new Error('云函数无返回');
-  if(d.error) throw new Error(d.error);
-  return d;
+  try{
+    const r = await app.callFunction({ name:'apAiExam', data:{ action, ...params, adminToken } });
+    const d = r && r.result;
+    if(!d) throw new Error('云函数无返回');
+    if(d.error) throw new Error(d.error);
+    return d;
+  }catch(e){
+    const msg = String(e && e.message || e || '');
+    if(READ_ACTIONS.has(action) && _retry<2 && !/登录已失效|重新登录|用户名或密码/.test(msg)){
+      await new Promise(res=>setTimeout(res, 700*(_retry+1)));
+      return callAi(action, params, _retry+1);
+    }
+    throw e;
+  }
 }
 function renderMath(el){ if(window.renderMathInElement && el) renderMathInElement(el,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],throwOnError:false}); }
 
@@ -462,11 +473,22 @@ async function loadMockFiles(){
     $('#mockList').innerHTML=papers.length? papers.map(p=>`<div class="row"><span class="badge">${esc(p.title)}</span><span class="hint">${p.count} 题 · ${esc(p.createdAt||'')}</span>
       <button class="small" style="margin-left:auto" onclick="window.open('mock-take.html?paper=${esc(p.id)}','_blank')">预览考试链接</button></div>`).join('')
       : '<span class="hint">尚无模考卷。先生成题目并确认入库。</span>';
-  }catch(e){ $('#mockList').innerHTML='<span style="color:var(--red)">加载失败：'+esc(e.message)+'</span>'; }
+  }catch(e){
+    $('#mockList').innerHTML='<span style="color:var(--red)">加载失败：'+esc(e.message)+'</span>';
+    // 关键：失败时也要更新下拉框，否则它会永远停在「加载中…」
+    const sel=$('#distFile'); if(sel) sel.innerHTML='<option value="">加载失败，点此重试</option>';
+  }
+}
+// 抽屉内统一刷新：日期时间、学生、已发布考试一起重载
+async function refreshDrawer(){
+  toast('刷新中…');
+  await Promise.allSettled([loadDistStudents(), loadMockFiles(), loadPublishedExams()]);
+  toast('已刷新');
 }
 async function onDistFileChange(){
   $('#distStat').innerHTML=''; ['pub1Btn','pub2Btn','pubBothBtn'].forEach(id=>$('#'+id).disabled=true);
-  const fid=$('#distFile').value; if(!fid) return;
+  const fid=$('#distFile').value;
+  if(!fid){ if($('#distFile').selectedIndex>0 && /加载失败/.test($('#distFile').options[0].text)) await loadMockFiles(); return; }
   // 通过 commit 记录反查 paper：listMockFiles 返回的 papers 里含 scope_json.fileId
   try{
     const r=await callAi('listMockFiles');
