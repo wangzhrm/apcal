@@ -132,6 +132,42 @@
   .crop-sel .ch[data-dir="w"]  { left: -6px; top: calc(50% - 5px); cursor: ew-resize; }
   .crop-fields label { display: inline-flex; gap: 4px; align-items: center; margin: 0 10px 0 0; font-weight: 500; }
   .crop-fields input { width: 82px; }
+  /* ===== 复制试卷编辑模式 ===== */
+  .copy-banner { background:linear-gradient(135deg,#eef7f0,#e7f3ff); border:1px solid #bfe3c8; border-radius:7px; padding:9px 13px; margin-bottom:11px; }
+  .copy-banner b { color:#1a7f37; }
+  .copy-cols { display:grid; grid-template-columns:1fr 1fr; gap:12px; align-items:start; }
+  @media (max-width: 980px) { .copy-cols { grid-template-columns:1fr; } }
+  .copy-col { border:1px solid #e2e7ef; border-radius:7px; padding:10px 11px; }
+  .copy-col.paper-col { background:#f2fbf4; border-color:#bfe3c8; }
+  .copy-col.lib-col { background:#f7f9fd; }
+  .copy-col-head { display:flex; align-items:center; flex-wrap:wrap; gap:7px; margin-bottom:9px; padding-bottom:8px; border-bottom:1px solid #dfe7ee; }
+  .copy-col-head b { font-size:14px; }
+  .paper-col .copy-col-head b { color:#1a7f37; }
+  .lib-col .copy-col-head b { color:#2563eb; }
+  .copy-col-head .spacer { margin-left:auto; }
+  .copy-qcard { background:#fff; border:1px solid #dfe5ee; border-radius:6px; padding:8px 10px; margin-bottom:8px; }
+  .copy-qcard.picked { border-color:#2563eb; background:#f5f9ff; }
+  .copy-qcard .cq-top { display:flex; align-items:center; gap:8px; margin-bottom:5px; flex-wrap:wrap; }
+  .copy-qcard .cq-top input[type=checkbox] { width:15px; height:15px; cursor:pointer; }
+  .copy-qcard .cq-meta { font-size:11px; color:#667085; }
+  .copy-qcard .cq-badge { background:#eef4ff; color:#2b6cb0; border-radius:4px; padding:1px 6px; font-size:11px; }
+  .copy-qcard .cq-badge.frq { background:#fff3e0; color:#b45309; }
+  .copy-qcard.rendered { background:#fff; }
+  .copy-qcard .rendered { background:#fff; border-color:#eef1f6; }
+  .copy-qcard .copy-opt { font-size:12px; padding:1px 0 1px 20px; }
+  .copy-qcard .copy-opt .right-tag { color:#1a7f37; font-weight:600; }
+  .copy-list { max-height:calc(100vh - 250px); overflow:auto; padding-right:3px; }
+  .copy-sticky { position:sticky; top:0; z-index:3; background:inherit; }
+  /* 复制模式左侧抽屉 */
+  .cpy-hotzone { position:fixed; left:0; top:0; bottom:0; width:16px; z-index:30; }
+  .cpy-handle { position:fixed; left:0; top:42%; z-index:31; writing-mode:vertical-rl; background:#1a7f37; color:#fff; padding:12px 6px; border-radius:0 7px 7px 0; font-size:12px; letter-spacing:2px; cursor:pointer; box-shadow:1px 1px 5px #0003; transform:translateX(-100%); transition:transform .18s; }
+  .cpy-handle.open { transform:translateX(0); }
+  .cpy-drawer { position:fixed; left:0; top:0; bottom:0; z-index:40; width:min(560px,95vw); overflow-y:auto; overscroll-behavior:contain; background:#fff; border-right:1px solid #dfe5ee; box-shadow:3px 0 16px #0002; padding:11px 15px 30px; transform:translateX(-101%); transition:transform .18s ease; }
+  .cpy-drawer.open { transform:translateX(0); }
+  .cpy-drawer .panel { box-shadow:none; }
+  .cpy-stu-grid { display:grid; grid-template-columns:1fr 1fr; gap:4px 10px; max-height:200px; overflow:auto; }
+  .cpy-stu-grid label { display:flex; gap:5px; align-items:center; font-size:12px; cursor:pointer; }
+  .cpy-sec-title { font-weight:600; color:#1a7f37; margin:4px 0; }
 </style>
 </head>
 <body class="hide-answers">
@@ -207,7 +243,96 @@
     </div>
     <div id="libList"></div>
   </section>
+
+  <!-- 复制试卷编辑模式 -->
+  <section id="copyEdit" class="hidden">
+    <div class="copy-banner">
+      <div class="row" style="margin-bottom:0">
+        <b>复制试卷 · 调整题目</b>
+        <span class="small muted" id="copyHint">左侧绿底为原卷题目，勾选后「移除选中」；右侧从题库筛选题目，勾选后「加入本卷」。完成后在左侧抽屉设置学生与组卷方式并生成新试卷。</span>
+        <button class="ghost small" style="margin-left:auto" onclick="exitCopyMode()">退出复制</button>
+      </div>
+    </div>
+    <div class="copy-cols">
+      <!-- 左：本卷题目 -->
+      <div class="copy-col paper-col">
+        <div class="copy-col-head">
+          <b>本卷题目（<span id="copyPaperCount">0</span>）</b>
+          <button class="small" onclick="copyPaperSelectAll(true)">全选</button>
+          <button class="small" onclick="copyPaperSelectAll(false)">清空</button>
+          <button class="small" style="color:#c0392b;border:1px solid #e6b0aa;background:#fff" onclick="copyRemoveSelected()">移除选中题目</button>
+          <span class="spacer"></span>
+          <span class="small muted" id="copyPaperSelHint"></span>
+        </div>
+        <div id="copyPaperList" class="copy-list"><div class="muted small">加载中…</div></div>
+      </div>
+      <!-- 右：题库选题 -->
+      <div class="copy-col lib-col">
+        <div class="copy-col-head">
+          <b>题库选题</b>
+          <span class="spacer"></span>
+          <button class="small" onclick="copyLibSelectAll(true)">全选结果</button>
+          <button class="small" onclick="copyLibSelectAll(false)">清空</button>
+          <button class="primary small" onclick="copyAddSelected()">加入本卷</button>
+          <span class="small muted" id="copyLibSelHint"></span>
+        </div>
+        <div class="row" style="gap:6px">
+          <select id="cpChapter" onchange="fillSectionSelect($('#cpSection'), this.value, { all:true });"></select>
+          <select id="cpSection"></select>
+          <select id="cpSource"><option value="">全部来源</option><option value="unassigned">未指定来源</option></select>
+          <select id="cpFile"><option value="">全部PDF文件</option></select>
+          <select id="cpPart">
+            <option value="">全部部分</option>
+            <option value="1A">1A</option><option value="1B">1B</option>
+            <option value="2A">2A</option><option value="2B">2B</option>
+          </select>
+          <button class="primary small" onclick="copyQueryLib()">查询题目</button>
+        </div>
+        <div id="copyLibList" class="copy-list" style="margin-top:8px"><div class="muted small">设置筛选条件后点「查询题目」</div></div>
+      </div>
+    </div>
+  </section>
 </main>
+
+<!-- 复制模式左侧抽屉：选择学生 / 组卷方式 / 生成新试卷 -->
+<div id="cpyHot" class="cpy-hotzone"></div>
+<div id="cpyHandle" class="cpy-handle">组卷设置</div>
+<aside id="cpyDrawer" class="cpy-drawer">
+  <div class="row"><b>生成新试卷</b><button class="small" style="margin-left:auto" onclick="cpyCloseDrawer()">收起</button></div>
+  <div class="panel">
+    <div class="cpy-sec-title">① 选择学生</div>
+    <div class="row"><button class="small" onclick="cpyPickAllStudents(true)">全选</button><button class="small" onclick="cpyPickAllStudents(false)">清空</button><span class="small muted" id="cpyStuCount"></span></div>
+    <div id="cpyStuPicker" class="cpy-stu-grid"></div>
+  </div>
+  <div class="panel">
+    <div class="cpy-sec-title">② 组卷方式</div>
+    <div class="row">
+      <label><input type="radio" name="cpyMode" value="manual" checked onchange="cpyOnModeChange()"> 手动选择（用上一步的题目）</label>
+    </div>
+    <div class="row small muted">复制编辑场景使用左侧「本卷题目」的最终结果组卷，按 1A→1B→2A→2B 排序。</div>
+    <div class="row" style="margin-top:6px"><b>考试时长</b><span id="cpyTimingHint" class="small muted"></span></div>
+    <div class="row">
+      <label><input type="radio" name="cpyTiming" value="suggest" checked onchange="cpyRefreshTiming()"> 按建议</label>
+      <label><input type="radio" name="cpyTiming" value="unlimited" onchange="cpyRefreshTiming()"> 不限时</label>
+      <label><input type="radio" name="cpyTiming" value="custom" onchange="cpyRefreshTiming()"> 自定义</label>
+      <input type="number" id="cpyCustomMinutes" min="1" max="600" value="60" style="width:80px" disabled><span class="small muted">分钟</span>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="cpy-sec-title">③ 生成</div>
+    <div class="row">
+      <input type="text" id="cpyNewTitle" placeholder="新试卷标题（留空自动生成）" style="flex:1">
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button class="primary" id="cpyGenBtn" onclick="copyGenerate()">生成新试卷</button>
+    </div>
+    <div id="cpyGenResult" class="hidden" style="margin-top:10px">
+      <div class="small" style="color:#1a7f37;font-weight:600">✓ 新试卷已生成，可在「阅卷与分析」页左侧「试卷」列查看。</div>
+      <div class="urlbox small" style="margin-top:6px;word-break:break-all"><code id="cpyExamUrl"></code> <button class="small" onclick="copyText2($('#cpyExamUrl').textContent)">复制链接</button></div>
+      <div class="row" style="margin-top:8px"><a href="exam-review.html">前往阅卷与分析 →</a></div>
+    </div>
+  </div>
+</aside>
 
 <!-- 源码编辑弹窗：题干 + 选项（选择题）/ 答案（自由题）一起显示 -->
 <div id="codeModal" class="modal hidden" onclick="if(event.target===this) closeCodeModal()">
@@ -533,9 +658,11 @@ async function ensureLogin() {
 
 async function init() {
   const qs = new URLSearchParams(location.search);
-  if (qs.get('tab') === 'lib') showTab('lib');
+  const copyPaperId = qs.get('copyPaper');
+  if (qs.get('tab') === 'lib' && !copyPaperId) showTab('lib');
   setStatus('登录中…');
   await loadData(true);
+  if (copyPaperId) { await enterCopyMode(copyPaperId); return; }
   if (qs.get('openKp') === '1') openKpTree();
 }
 
@@ -669,10 +796,295 @@ $('#chapterSel').addEventListener('change', e => fillSectionSelect($('#sectionSe
 function showTab(t) {
   $('#import').classList.toggle('hidden', t !== 'import');
   $('#lib').classList.toggle('hidden', t !== 'lib');
+  const ce = $('#copyEdit');
+  if (ce) ce.classList.toggle('hidden', t !== 'copy');
   const ti = $('#tabImport'), tl = $('#tabLib');
   if (ti) ti.classList.toggle('on', t === 'import');
   if (tl) tl.classList.toggle('on', t === 'lib');
-  $('#answerToggle').classList.toggle('hidden', t !== 'lib');
+  const ansToggle = $('#answerToggle');
+  if (ansToggle) ansToggle.classList.toggle('hidden', t !== 'lib');
+}
+
+// ============ 复制试卷编辑模式 ============
+// 状态
+let COPY = null; // { paperId, title, paperQuestions:[], paperSel:Set, libQuestions:[], libSel:Set, students:[], scope }
+let COPY_READY = false;
+
+// 复制模式抽题用到的辅助函数（独立于题库页的 call/esc/renderWithFigures）
+function copyToast(msg) {
+  let el = $('#copyToast');
+  if (!el) {
+    el = document.createElement('div'); el.id = 'copyToast';
+    el.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1b2432;color:#fff;padding:8px 16px;border-radius:6px;z-index:99;font-size:13px;box-shadow:0 3px 12px #0003';
+    document.body.appendChild(el);
+  }
+  el.textContent = msg; el.style.display = '';
+  clearTimeout(el._t); el._t = setTimeout(() => { el.style.display = 'none'; }, 2600);
+}
+function copyText2(t) {
+  if (!t) return;
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(t).then(() => copyToast('链接已复制')).catch(() => copyFallback(t));
+  else copyFallback(t);
+}
+function copyFallback(t) {
+  const ta = document.createElement('textarea'); ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); copyToast('链接已复制'); } catch (e) { copyToast('复制失败，请手动复制'); }
+  document.body.removeChild(ta);
+}
+
+// 进入复制模式：加载原卷题目 + 学生 + 来源/筛选下拉
+async function enterCopyMode(paperId) {
+  showTab('copy');
+  setStatus('加载原试卷…');
+  try {
+    // 原卷信息（question_ids / title / scope / studentIds）
+    const r = await call('apExamSystem', { action: 'paperList' });
+    const papers = r.papers || [];
+    const p = papers.find(x => x.id === paperId);
+    if (!p) throw new Error('原试卷不存在或已删除');
+    const ids = Array.isArray(p.question_ids) ? p.question_ids.slice() : [];
+    const s = p.scope || {};
+    COPY = {
+      paperId, title: p.title || '',
+      paperQuestions: [], paperSel: new Set(),
+      libQuestions: [], libSel: new Set(),
+      students: [], scope: s,
+    };
+    $('#cpyNewTitle').value = (p.title || '') + '（副本）';
+    $('#copyHint').textContent = `原卷「${p.title || paperId}」共 ${ids.length} 题。左侧绿底为原卷题目，勾选后「移除选中」；右侧从题库筛选题目，勾选后「加入本卷」。`;
+
+    // 并行加载：原卷题目（按 ids）、学生、来源
+    const [paperQs, stuRes, srcRes] = await Promise.all([
+      ids.length ? call('apListQuestions', { action: 'byIds', ids, limit: 1000 }) : Promise.resolve({ questions: [] }),
+      call('apExamSystem', { action: 'studentList' }),
+      call('apExamSystem', { action: 'sourceList' }),
+    ]);
+    // 按原卷 question_ids 顺序还原题目
+    const byId = new Map((paperQs.questions || []).map(q => [q.id, q]));
+    COPY.paperQuestions = ids.map(id => byId.get(id)).filter(Boolean);
+    COPY.students = stuRes.students || [];
+    SOURCES = srcRes.sources || [];
+
+    // 填充来源下拉
+    const srcOpts = '<option value="">全部来源</option><option value="unassigned">未指定来源</option>' +
+      SOURCES.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');
+    $('#cpSource').innerHTML = srcOpts;
+    // 章/节下拉（复用已有的 outline）
+    if (Array.isArray(outline) && outline.length) {
+      $('#cpChapter').innerHTML = '<option value="">全部章</option>' +
+        outline.map(c => `<option value="${esc(c.id)}">第${esc(c.no)}章 ${esc(c.title_zh)}</option>`).join('');
+      fillSectionSelect($('#cpSection'), '', { all: true });
+    }
+    // 学生勾选：默认勾选原卷学生（若在），否则全选
+    renderCopyStudents(p.studentIds);
+    renderCopyPaperList();
+    cpyRefreshTiming();
+    bindCopyDrawer();
+    COPY_READY = true;
+    setStatus(`复制模式 · 原卷 ${COPY.paperQuestions.length} 题`);
+  } catch (e) {
+    $('#copyPaperList').innerHTML = `<div style="color:#c0392b">加载失败：${esc(e.message)}</div>`;
+    setStatus('复制模式加载失败');
+    copyToast('加载失败：' + e.message);
+  }
+}
+
+function exitCopyMode() {
+  COPY_READY = false; COPY = null;
+  cpyCloseDrawer(true);
+  location.href = 'pdf-import.html?tab=lib';
+}
+
+// ---- 左栏：本卷题目 ----
+function copyQCardHtml(q, side, idx) {
+  const sel = side === 'paper' ? COPY.paperSel.has(q.id) : COPY.libSel.has(q.id);
+  const cbId = `cpychk-${side}-${esc(q.id)}`;
+  const badge = q.type === 'frq'
+    ? '<span class="cq-badge frq">FRQ</span>' : '<span class="cq-badge">MCQ</span>';
+  const part = q.examPart ? `<span class="cq-meta">${esc(q.examPart)}</span>` : '';
+  const meta = `<span class="cq-meta">${q.type === 'mc' ? '选择题' : '自由题'}</span>${part}` +
+    (q.sourceName ? `<span class="cq-meta">· ${esc(q.sourceName)}</span>` : '') +
+    (q.fileName ? `<span class="cq-meta">· ${esc(q.fileName)}</span>` : '');
+  const stem = renderWithFigures(q.stem, q.figures, `cpyfig-${side}-${idx}`);
+  let opts = '';
+  if (q.type === 'mc' && Array.isArray(q.choices)) {
+    opts = q.choices.map(c => {
+      const right = q.answer_mc === c.label;
+      return `<div class="copy-opt">${esc(c.label)}. <span>${renderWithFigures(c.text, c.figures || [], `cpyopt-${side}-${idx}-${esc(c.label)}`)}</span>${right ? '<span class="right-tag">✓</span>' : ''}</div>`;
+    }).join('');
+  }
+  return `<div class="copy-qcard${sel ? ' picked' : ''}" data-qid="${esc(q.id)}">
+    <div class="cq-top">
+      <input type="checkbox" id="${cbId}" ${sel ? 'checked' : ''} onchange="copyToggleChk('${side}','${esc(q.id)}',this.checked)">
+      <label for="${cbId}" class="cq-meta" style="cursor:pointer">第 ${idx + 1} 题</label>
+      ${badge}${meta}
+    </div>
+    <div class="rendered">${stem}</div>
+    ${opts}
+  </div>`;
+}
+
+function renderCopyPaperList() {
+  const box = $('#copyPaperList');
+  const list = COPY.paperQuestions;
+  $('#copyPaperCount').textContent = String(list.length);
+  $('#copyPaperSelHint').textContent = COPY.paperSel.size ? `已选 ${COPY.paperSel.size} 题` : '';
+  if (!list.length) { box.innerHTML = '<div class="muted small">本卷暂无题目，请从右侧题库加入。</div>'; return; }
+  box.innerHTML = list.map((q, i) => copyQCardHtml(q, 'paper', i)).join('');
+  renderMath(box);
+}
+function renderCopyLibList() {
+  const box = $('#copyLibList');
+  const list = COPY.libQuestions;
+  $('#copyLibSelHint').textContent = COPY.libSel.size ? `已选 ${COPY.libSel.size} 题` : '';
+  if (!list.length) { box.innerHTML = '<div class="muted small">没有符合条件的题目。</div>'; return; }
+  box.innerHTML = list.map((q, i) => copyQCardHtml(q, 'lib', i)).join('');
+  renderMath(box);
+}
+function copyToggleChk(side, id, checked) {
+  const set = side === 'paper' ? COPY.paperSel : COPY.libSel;
+  const card = document.querySelector(`#copy${side === 'paper' ? 'Paper' : 'Lib'}List .copy-qcard[data-qid="${CSS.escape(id)}"]`);
+  if (checked) { set.add(id); if (card) card.classList.add('picked'); }
+  else { set.delete(id); if (card) card.classList.remove('picked'); }
+  const hint = side === 'paper' ? $('#copyPaperSelHint') : $('#copyLibSelHint');
+  if (hint) hint.textContent = set.size ? `已选 ${set.size} 题` : '';
+}
+function copyPaperSelectAll(v) {
+  COPY.paperQuestions.forEach(q => v ? COPY.paperSel.add(q.id) : COPY.paperSel.delete(q.id));
+  renderCopyPaperList();
+}
+function copyLibSelectAll(v) {
+  COPY.libQuestions.forEach(q => v ? COPY.libSel.add(q.id) : COPY.libSel.delete(q.id));
+  renderCopyLibList();
+}
+function copyRemoveSelected() {
+  if (!COPY.paperSel.size) { copyToast('请先勾选要移除的题目'); return; }
+  const before = COPY.paperQuestions.length;
+  COPY.paperQuestions = COPY.paperQuestions.filter(q => !COPY.paperSel.has(q.id));
+  COPY.paperSel.clear();
+  renderCopyPaperList(); cpyRefreshTiming();
+  copyToast(`已移除 ${before - COPY.paperQuestions.length} 题`);
+}
+function copyAddSelected() {
+  if (!COPY.libSel.size) { copyToast('请先勾选要加入的题目'); return; }
+  const existing = new Set(COPY.paperQuestions.map(q => q.id));
+  let added = 0;
+  COPY.libQuestions.forEach(q => {
+    if (COPY.libSel.has(q.id) && !existing.has(q.id)) {
+      COPY.paperQuestions.push(q); existing.add(q.id); added++;
+    }
+  });
+  const dup = COPY.libSel.size - added;
+  COPY.libSel.clear();
+  renderCopyPaperList(); renderCopyLibList(); cpyRefreshTiming();
+  copyToast(`已加入 ${added} 题${dup ? `，跳过 ${dup} 题重复` : ''}`);
+}
+
+// ---- 右栏：题库筛选 ----
+async function copyQueryLib() {
+  const params = {
+    chapterId: $('#cpChapter').value || undefined,
+    sectionId: $('#cpSection').value || undefined,
+    sourceId: $('#cpSource').value || undefined,
+    examPart: $('#cpPart').value || undefined,
+    limit: 1000,
+  };
+  const fileId = $('#cpFile').value;
+  if (fileId) params.sourceFileId = fileId;
+  $('#copyLibList').innerHTML = '<div class="muted small">查询中…</div>';
+  COPY.libSel.clear();
+  try {
+    const r = await call('apListQuestions', params);
+    COPY.libQuestions = r.questions || [];
+    // 填充 PDF 文件下拉（按当前筛选，排除文件本身）
+    const files = r.sourceFiles || [];
+    $('#cpFile').innerHTML = '<option value="">全部PDF文件</option>' +
+      files.map(f => `<option value="${esc(f.id)}">${esc(f.filename)}${f.count ? `（${f.count}题）` : ''}</option>`).join('');
+    renderCopyLibList();
+    copyToast(`查到 ${COPY.libQuestions.length} 题`);
+  } catch (e) {
+    $('#copyLibList').innerHTML = `<div style="color:#c0392b">查询失败：${esc(e.message)}</div>`;
+  }
+}
+
+// ---- 抽屉 ----
+function bindCopyDrawer() {
+  const hot = $('#cpyHot'), h = $('#cpyHandle');
+  if (hot) hot.addEventListener('mouseenter', () => cpyOpenDrawer());
+  if (h) h.addEventListener('click', () => cpyOpenDrawer());
+}
+function cpyOpenDrawer() {
+  if (!COPY_READY) return;
+  $('#cpyDrawer').classList.add('open'); $('#cpyHandle').classList.add('open');
+}
+function cpyCloseDrawer(force) {
+  $('#cpyDrawer').classList.remove('open'); $('#cpyHandle').classList.remove('open');
+}
+function renderCopyStudents(preferredIds) {
+  const box = $('#cpyStuPicker');
+  const prefer = new Set(Array.isArray(preferredIds) ? preferredIds : []);
+  const anyPrefer = prefer.size > 0;
+  box.innerHTML = COPY.students.map(s => {
+    const checked = anyPrefer ? prefer.has(s.id) : true;
+    return `<label><input type="checkbox" class="cpy-stu" value="${esc(s.id)}" ${checked ? 'checked' : ''}> ${esc(s.displayName || s.username)}</label>`;
+  }).join('') || '<span class="muted small">暂无学生，请先在「学生与组卷」页添加。</span>';
+  const cpySelStudents = () => $$('.cpy-stu:checked').map(c => c.value);
+  $('#cpyStuCount').textContent = `已选 ${cpySelStudents().length}/${COPY.students.length}`;
+  box.querySelectorAll('.cpy-stu').forEach(c => c.addEventListener('change', () => {
+    $('#cpyStuCount').textContent = `已选 ${cpySelStudents().length}/${COPY.students.length}`;
+  }));
+}
+function cpyPickAllStudents(v) {
+  $$('.cpy-stu').forEach(c => c.checked = v);
+  $('#cpyStuCount').textContent = `已选 ${$$('.cpy-stu:checked').length}/${COPY.students.length}`;
+}
+function $$ (sel, root) { return Array.from((root || document).querySelectorAll(sel)); }
+function cpyOnModeChange() { cpyRefreshTiming(); }
+function cpyMinutesFor(q) { return q.type === 'frq' ? 15 : (q.examPart === '1B' ? 3 : 2); }
+function cpyRefreshTiming() {
+  const mins = COPY && COPY.paperQuestions.length
+    ? Math.max(20, COPY.paperQuestions.reduce((n, q) => n + cpyMinutesFor(q), 0)) : 20;
+  const t = document.querySelector('input[name=cpyTiming]:checked').value;
+  $('#cpyCustomMinutes').disabled = t !== 'custom';
+  if (t === 'suggest') $('#cpyCustomMinutes').value = mins;
+  const b = { mc: 0, frq: 0 };
+  if (COPY) COPY.paperQuestions.forEach(q => q.type === 'frq' ? b.frq++ : b.mc++);
+  $('#cpyTimingHint').textContent = `本卷 MCQ ${b.mc} · FRQ ${b.frq} · 共 ${b.mc + b.frq} 题 · 建议 ${mins} 分钟`;
+}
+
+// 生成新试卷：复用 generatePaper（manual 模式）
+async function copyGenerate() {
+  if (!COPY) { copyToast('尚未加载原试卷'); return; }
+  if (!COPY.paperQuestions.length) { copyToast('本卷暂无题目，请先从题库加入'); return; }
+  const students = $$('.cpy-stu:checked').map(c => c.value);
+  if (!students.length) { copyToast('请至少选择一名学生'); return; }
+  const timingMode = document.querySelector('input[name=cpyTiming]:checked').value;
+  const timing = timingMode === 'custom'
+    ? { mode: 'custom', minutes: Math.max(1, Number($('#cpyCustomMinutes').value) || 60) }
+    : { mode: timingMode };
+  const questionIds = COPY.paperQuestions.map(q => q.id);
+  const btn = $('#cpyGenBtn'); btn.disabled = true; btn.textContent = '生成中…';
+  try {
+    const r = await call('apExamSystem', {
+      action: 'generatePaper',
+      title: $('#cpyNewTitle').value.trim(),
+      mode: 'manual',
+      questionIds,
+      studentIds: students,
+      scope: { chapterIds: [], sectionIds: [], examParts: [], type: '', calculator: '' },
+      random: {},
+      full: false,
+      timing,
+    });
+    $('#cpyExamUrl').textContent = r.examUrl || '';
+    $('#cpyGenResult').classList.remove('hidden');
+    copyToast('新试卷已生成');
+  } catch (e) {
+    copyToast('生成失败：' + e.message);
+  } finally {
+    btn.disabled = false; btn.textContent = '生成新试卷';
+  }
 }
 function toggleAnswers() {
   const hidden = document.body.classList.toggle('hide-answers');
