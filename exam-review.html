@@ -114,6 +114,11 @@ function viewPaper(id) {
 function viewAnswers(id) {
   window.open(location.href.replace(/[^/]*$/, '') + 'paper-view.html?answers=1&paper=' + encodeURIComponent(id), '_blank');
 }
+// 从试卷题目跳到题库精确定位该题（试卷只存题目ID，改题库后所有引用它的试卷自动同步）
+function editInBank(qid) {
+  if (!qid) { toast('该题没有题库ID，无法定位'); return; }
+  window.open(location.href.replace(/[^/]*$/, '') + 'pdf-import.html?tab=lib&focus=' + encodeURIComponent(qid), '_blank');
+}
 function showTab(which) {
   $('#viewGrade').classList.toggle('hidden', which !== 'grade');
   $('#viewAnalysis').classList.toggle('hidden', which !== 'analysis');
@@ -294,6 +299,7 @@ function renderDetail() {
         <span class="badge">${esc(q.examPart)}</span>
         <span class="badge ${got + 1e-9 >= mx ? 'ok' : 'bad'}">${fmtNum(got)} / ${fmtNum(mx)}</span>
         <span class="muted small">${s.gradeSource === 'ai' ? 'AI 初评' : s.gradeSource === 'teacher' ? '老师修改' : '自动判定'}</span>
+        ${q.id ? `<button class="small" style="margin-left:auto" onclick="editInBank('${esc(q.id)}')" title="跳到题库修改题干/选项/答案，所有引用该题的试卷会自动同步">在题库中修改此题</button>` : ''}
       </div>
       <div class="rendered">${stemHtml}</div>
       ${optsHtml}
@@ -558,6 +564,7 @@ function wrongCardHtml(q) {
       <span class="badge">${esc(q.examPart)}</span>
       <span class="badge bad">${fmtNum(q.points)} / ${fmtNum(q.maxPoints)} 分</span>
       <span class="muted small">${esc(q.date || '')}${q.gradeSource === 'ai' ? ' · AI 初评' : ''}</span>
+      ${q.id ? `<button class="small" style="margin-left:auto" onclick="editInBank('${esc(q.id)}')" title="跳到题库修改此题">在题库中修改</button>` : ''}
     </div>
     <div class="rendered">${stemHtml}</div>
     ${optsHtml}
