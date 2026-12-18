@@ -132,6 +132,10 @@
   .crop-sel .ch[data-dir="w"]  { left: -6px; top: calc(50% - 5px); cursor: ew-resize; }
   .crop-fields label { display: inline-flex; gap: 4px; align-items: center; margin: 0 10px 0 0; font-weight: 500; }
   .crop-fields input { width: 82px; }
+  /* ===== 从试卷定位到题库 ===== */
+  .focus-banner { display:flex; align-items:center; gap:9px; flex-wrap:wrap; background:linear-gradient(135deg,#fff8e6,#eef7f0); border:1px solid #f0d98a; border-radius:7px; padding:9px 13px; margin-bottom:11px; }
+  .focus-banner b { color:#a16207; }
+  .card.focused { border:2px solid #e0a800; box-shadow:0 0 0 3px rgba(224,168,0,.16); }
   /* ===== 复制试卷编辑模式 ===== */
   .copy-banner { background:linear-gradient(135deg,#eef7f0,#e7f3ff); border:1px solid #bfe3c8; border-radius:7px; padding:9px 13px; margin-bottom:11px; }
   .copy-banner b { color:#1a7f37; }
@@ -237,6 +241,7 @@
           <option value="2B">2B 无计算器自由题</option>
           <option value="unassigned">未分类</option>
         </select>
+        <input id="libKeyword" type="search" placeholder="关键词搜题干/答案/题号" style="min-width:200px" onkeydown="if(event.key==='Enter')loadLibrary()">
         <button class="primary" onclick="loadLibrary()">查询</button>
         <button class="small" style="color:var(--red)" onclick="deleteFiltered()" title="删除符合当前所有筛选条件的题目">删除筛选结果</button>
       </div>
@@ -659,11 +664,51 @@ async function ensureLogin() {
 async function init() {
   const qs = new URLSearchParams(location.search);
   const copyPaperId = qs.get('copyPaper');
+  const focusId = qs.get('focus');
   if (qs.get('tab') === 'lib' && !copyPaperId) showTab('lib');
   setStatus('登录中…');
   await loadData(true);
   if (copyPaperId) { await enterCopyMode(copyPaperId); return; }
+  if (focusId) { await focusQuestion(focusId); return; }
   if (qs.get('openKp') === '1') openKpTree();
+}
+
+// 从试卷/阅卷页跳转过来：按题目 ID 精确定位到题库中的该题并高亮，便于直接用「编辑代码」修改
+async function focusQuestion(id) {
+  showTab('lib');
+  try {
+    const r = await call('apListQuestions', { ids: [id], limit: 1 });
+    const qs = r.questions || [];
+    if (!qs.length) {
+      $('#libList').innerHTML = '<p style="color:var(--red)">未在题库中找到该题（ID：' + esc(id) + '）。可能已被删除。</p>';
+      return;
+    }
+    // 定位模式只显示该题，避免整库干扰；附跳转回完整题库的入口
+    const { sourceFiles } = r;
+    STORE.lib = qs;
+    if (sourceFiles) fillPdfFileSelect(sourceFiles);
+    await loadKnowledgePoints();
+    renderList('lib');
+    const q = qs[0];
+    const banner = document.createElement('div');
+    banner.className = 'focus-banner';
+    banner.innerHTML = '<b>已从试卷定位到该题</b>' +
+      '<span class="muted small">下面就是这道题。直接用「编辑代码」修改题干 / 选项 / 答案，点卡片上的「保存修改」写回题库；所有引用该题的试卷会自动同步更新。</span>' +
+      '<button class="small" style="margin-left:auto" onclick="clearFocus()">查看完整题库</button>';
+    const box = $('#libList');
+    box.insertBefore(banner, box.firstChild);
+    const card = document.getElementById('qcard-' + id);
+    if (card) {
+      card.classList.add('focused');
+      card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  } catch (e) {
+    $('#libList').innerHTML = '<p style="color:var(--red)">定位失败：' + esc(e.message) + '</p>';
+  }
+}
+function clearFocus() {
+  history.replaceState(null, '', location.pathname + '?tab=lib');
+  loadLibrary();
 }
 
 // 返回 true=云端已连接；false=鉴权失败
@@ -1272,7 +1317,7 @@ function cardHtml(m, i) {
     : `<button class="primary" onclick="saveRow(${i})">保存修改</button>`;
 
   return `
-  <div class="card">
+  <div class="card" ${m === 'lib' && d.id ? `data-qid="${esc(d.id)}" id="qcard-${esc(d.id)}"` : ''}>
     <div class="meta gray-bar" title="${d.page ? `PDF 第 ${d.page} 页 · ` : ''}${d.number ? `原题号 ${esc(d.number)}` : ''}">
       ${ordinal ? `第 ${ordinal} 题` : (d.number ? `题号 ${esc(d.number)}` : '未编号')} · ${d.type === 'mc' ? '选择题' : '自由题'} ·
       计算器：${esc(d.calculator)}${d.sourceName ? ` · 来源：${esc(d.sourceName)}` : ''}
@@ -1772,6 +1817,8 @@ function libParams(includeFile = true) {
     examPart: $('#libPart').value || undefined,
   };
   if (includeFile) p.sourceFileId = $('#libFile').value || undefined;
+  const kw = $('#libKeyword') ? $('#libKeyword').value.trim() : '';
+  if (kw) p.keyword = kw;
   return p;
 }
 
