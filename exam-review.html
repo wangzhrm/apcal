@@ -149,32 +149,11 @@ async function loadPapers() {
     </div>`).join('') || '<div class="muted small">还没有试卷</div>';
   if (scrollBox) scrollBox.scrollTop = keepTop;
 }
-// 复制试卷：保留原卷，把选题/筛选/学生/时长带到组卷页
+// 复制试卷：带原卷 ID 跳到题库页的「复制编辑模式」，左右两栏增删题目后重新生成
 function copyPaper(id) {
   const p = papers.find(x => x.id === id);
   if (!p) { toast('试卷不存在，请刷新'); return; }
-  const s = p.scope || {}, r = s.random || {}, t = s.timing || {};
-  // 无论原卷是随机还是全真，复制后都回到手动模式并勾选原卷实际题目，
-  // 这样能直接原样再生成一份；随机/全真参数仍保留，切换模式即可重新抽题。
-  const state = {
-    title: p.title + '（副本）',
-    mode: 'manual',
-    questionIds: Array.isArray(p.question_ids) ? p.question_ids.slice() : [],
-    studentIds: Array.isArray(p.studentIds) ? p.studentIds.slice() : [],
-    scope: {
-      chapterIds: s.chapterIds || [], sectionIds: s.sectionIds || [],
-      sourceIds: s.sourceIds || [], examParts: s.examParts || [],
-      type: s.type || '', calculator: s.calculator || '',
-    },
-    random: {
-      count: Number(r.count) || p.question_count || 10,
-      avoidDone: !!r.avoidDone, retryWrong: !!r.retryWrong,
-    },
-    timing: t.mode ? { mode: t.mode, minutes: t.minutes } : { mode: 'suggest' },
-  };
-  try { localStorage.setItem('apcal_paper_copy', JSON.stringify(state)); }
-  catch (e) { toast('保存复制信息失败：' + e.message); return; }
-  location.href = 'exam-manage.html';
+  location.href = 'pdf-import.html?tab=lib&copyPaper=' + encodeURIComponent(id);
 }
 async function delPaper(id) {
   const p = papers.find(x => x.id === id);
