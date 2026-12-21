@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
 <title>AP Calculus BC · 模考</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
 <link rel="stylesheet" href="exam-style.css?v=20261221b">
@@ -28,6 +30,11 @@
   .take-main{flex:1;overflow:auto;padding:18px 22px;background:#fff;min-width:0}
   .calc-col{width:44%;min-width:340px;border-left:1px solid var(--line);display:flex;flex-direction:column;background:#fafbfc}
   .calc-col.hidden{display:none}
+  /* 可拖拽分隔条：左右调整题目区与 Desmos 的宽度 */
+  .calc-splitter{width:7px;flex:0 0 7px;cursor:col-resize;background:#e8ecf2;border-left:1px solid #d5dce6;position:relative;touch-action:none}
+  .calc-splitter:hover,.calc-splitter.dragging{background:#c7d9f5}
+  .calc-splitter::after{content:'';position:absolute;top:50%;left:2px;width:3px;height:34px;transform:translateY(-50%);border-radius:3px;background:#9aa9bd}
+  .calc-splitter.hidden{display:none}
   .calc-bar{padding:7px 10px;font-size:12px;color:var(--muted);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;background:#f0f2f5}
   #desmos{flex:1;min-height:420px}
   .qblock{margin-bottom:22px}
@@ -82,7 +89,7 @@
 <div id="introView" class="intro hidden">
   <h2>考试说明</h2>
   <div class="item"><b>⏱ 计时</b><span class="muted" id="introTiming"></span></div>
-  <div class="item"><b>🧮 计算器</b><span class="muted">Section I Part B 与 Section II Part A 提供网页版 Desmos 图形计算器；其余部分禁用。请勿在禁用部分使用计算器。</span></div>
+  <div class="item"><b>🧮 计算器</b><span class="muted">Section I Part B 与 Section II Part A 提供网页版 Desmos 图形计算器；其余部分禁用。可拖动题目与计算器之间的分隔条调整宽度，双击恢复默认。请勿在禁用部分使用计算器。</span></div>
   <div class="item"><b>📷 作答</b><span class="muted">选择题点击选项；解答题可输入文字或拍照上传。答案自动保存。</span></div>
   <div class="item fs-tip"><b>⚠ 全屏与违规（重要）</b><span class="muted">点击「开始考试」后将自动进入全屏。考试期间<strong>切换标签页 / 最小化窗口 / 按 Esc 退出全屏 / 切换到其他软件</strong>都会被记录为违规，并弹出警告。请全程保持本窗口全屏。关闭或刷新页面也会被拦截提醒。</span></div>
   <div class="row" style="justify-content:flex-end"><button class="primary" onclick="startExam()">我已阅读，进入全屏考试 →</button></div>
@@ -111,6 +118,7 @@
   </div>
   <div class="take-wrap">
     <div class="take-main" id="qarea"></div>
+    <div class="calc-splitter hidden" id="calcSplitter" title="拖动调整 Desmos 宽度（双击恢复默认）"></div>
     <div class="calc-col hidden" id="calcCol">
       <div class="calc-bar"><span>Desmos 图形计算器</span><button class="small" style="margin-left:auto" onclick="desmos && desmos.reset()">清空</button></div>
       <div id="desmos"></div>
@@ -156,6 +164,52 @@ function calcAllowed(q){
   if(!['1B','2A'].includes(part)) return false;
   return String(q.calculator || '').toLowerCase() !== 'no';
 }
+
+// Desmos 宽度可拖拽调整：拖动分隔条改变题目区/计算器区比例，并记住宽度
+function clampCalcWidth(px){
+  const wrap = $('#calcCol') && $('#calcCol').parentElement;
+  const total = wrap ? wrap.clientWidth : window.innerWidth;
+  const min = Math.max(240, Math.min(300, total * 0.25));
+  const max = Math.max(min + 160, total - 320);
+  return Math.max(min, Math.min(max, Math.round(px)));
+}
+function setCalcWidth(px, persist=true){
+  const col = $('#calcCol'); if(!col) return;
+  const w = clampCalcWidth(px);
+  col.style.width = w + 'px';
+  if(persist){ try{ localStorage.setItem('take_calc_width', String(w)); }catch(e){} }
+  if(desmos) setTimeout(()=>desmos.resize && desmos.resize(), 60);
+}
+function initCalcSplitter(){
+  const sp = $('#calcSplitter'); if(!sp) return;
+  let dragging=false, startX=0, startW=0;
+  sp.addEventListener('pointerdown', e=>{
+    if($('#calcCol').classList.contains('hidden')) return;
+    dragging=true; startX=e.clientX; startW=$('#calcCol').getBoundingClientRect().width;
+    sp.classList.add('dragging');
+    try{ sp.setPointerCapture(e.pointerId); }catch(_){}
+    document.body.style.userSelect='none';
+    e.preventDefault();
+  });
+  sp.addEventListener('pointermove', e=>{
+    if(!dragging) return;
+    setCalcWidth(startW + (startX - e.clientX), false);
+  });
+  const end = e=>{
+    if(!dragging) return;
+    dragging=false; sp.classList.remove('dragging');
+    try{ sp.releasePointerCapture(e.pointerId); }catch(_){}
+    document.body.style.userSelect='';
+    setCalcWidth($('#calcCol').getBoundingClientRect().width, true);
+  };
+  sp.addEventListener('pointerup', end);
+  sp.addEventListener('pointercancel', end);
+  sp.addEventListener('dblclick', ()=>{
+    const wrap=$('#calcCol').parentElement;
+    setCalcWidth(wrap.clientWidth * 0.44, true);
+  });
+}
+
 let app=null, paperId=new URLSearchParams(location.search).get('paper')||'';
 let userToken='', attToken='', attemptId='', paper=null, questions=[], timingPlan=null;
 let answers={}, flagged=[], violations=0, violLog=[], startedAt=Date.now();
@@ -279,9 +333,18 @@ function updateCalcVisibility(){
   const s=segs[segIdx];
   const need=!s.rest && calcAllowed(s.qs[qIdx]);
   $('#calcCol').classList.toggle('hidden',!need);
+  $('#calcSplitter').classList.toggle('hidden',!need);
   // 禁用部分连按钮也不显示，避免学生误点打开计算器
   $('#calcToggle').classList.toggle('hidden',!need);
-  if(need&&desmos) setTimeout(()=>desmos.resize&&desmos.resize(),100);
+  if(need){
+    // 考试界面此时才真正可见，恢复上次拖拽宽度（初始化时 examView 还是隐藏的）
+    if(!$('#calcCol').dataset.widthRestored){
+      const saved = Number(localStorage.getItem('take_calc_width') || 0);
+      if(saved > 0) setCalcWidth(saved, false);
+      $('#calcCol').dataset.widthRestored = '1';
+    }
+    if(desmos) setTimeout(()=>desmos.resize&&desmos.resize(),100);
+  }
 }
 function toggleCalc(){
   const s=segs[segIdx];
@@ -423,6 +486,7 @@ function addViolation(reason){ onViolation(reason); }
 
 (async function init(){
   applyFont();
+  initCalcSplitter();
   try{ await loginCloud(); }catch(e){ $('#loginMsg').textContent='云连接失败：'+e.message; }
 })();
 </script>
