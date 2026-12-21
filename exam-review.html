@@ -8,7 +8,7 @@
 <meta http-equiv="Expires" content="0">
 <title>AP Calculus · 阅卷与分析</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-<link rel="stylesheet" href="exam-style.css?v=20261215b">
+<link rel="stylesheet" href="exam-style.css?v=20261221a">
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
 <script src="https://static.cloudbase.net/cloudbase-js-sdk/3.11.2/cloudbase.full.js"></script>
@@ -83,6 +83,18 @@
     <div id="wmBody"><div class="muted">加载中…</div></div>
   </div>
 </div>
+<!-- 试卷题目来源：章 / 节 / 来源 / PDF 文件 / 知识点，均可修改后保存回题库 -->
+<div id="sourceModal" class="modal hidden" onclick="if(event.target===this)closeSourceModal()">
+  <div class="box">
+    <div class="row" style="margin-bottom:8px">
+      <b id="srcTitle">题目来源</b>
+      <span id="srcMsg" class="muted small"></span>
+      <button id="srcSave" class="small primary" style="margin-left:auto" onclick="saveSourceEdits()" disabled>保存修改</button>
+      <button class="small" onclick="closeSourceModal()">关闭</button>
+    </div>
+    <div id="srcBody"><div class="muted">加载中…</div></div>
+  </div>
+</div>
 <script>
 const $ = s => document.querySelector(s);
 let papers = [], subs = [], detail = null, currentPaper = null, currentAttempt = null;
@@ -119,6 +131,147 @@ function editInBank(qid) {
   if (!qid) { toast('该题没有题库ID，无法定位'); return; }
   window.open(location.href.replace(/[^/]*$/, '') + 'pdf-import.html?tab=lib&focus=' + encodeURIComponent(qid), '_blank');
 }
+
+// ---------- 试卷题目来源（章 / 节 / 来源 / PDF / 知识点）----------
+// exam-lib.js 的 call() 固定调用 apExamSystem；这里补一个按函数名调用的封装。
+async function callFn(name, data = {}) {
+  const res = await app.callFunction({ name, data });
+  const out = res?.result ?? res;
+  if (out && out.error) throw new Error(out.error);
+  if (out && out.errorCode !== undefined && out.errorMessage) throw new Error(out.errorMessage);
+  return out;
+}
+const SRC = { paperId: '', title: '', qs: [], chapters: [], sources: [], files: [], kps: [], dirty: new Set(), loading: false };
+const SRC_FIELDS = ['chapterId', 'sectionId', 'sourceId', 'sourceFileId', 'knowledgePointId'];
+function srcChapterName(id) {
+  const c = SRC.chapters.find(x => x.id === id);
+  return c ? `第${c.no}章 ${c.title_zh || ''}` : '';
+}
+function srcSectionName(id) {
+  for (const c of SRC.chapters) {
+    const s = (c.sections || []).find(x => x.id === id);
+    if (s) return `第${c.no}章 ${s.no} ${s.title_zh || ''}`;
+  }
+  return '';
+}
+function srcOptions(list, cur, labelFn, emptyLabel, fallbackLabel) {
+  let html = `<option value="">${esc(emptyLabel)}</option>`;
+  const ids = new Set((list || []).map(x => x.id));
+  if (cur && !ids.has(cur)) html += `<option value="${esc(cur)}" selected>${esc(fallbackLabel || cur)}</option>`;
+  html += (list || []).map(x => `<option value="${esc(x.id)}" ${cur === x.id ? 'selected' : ''}>${esc(labelFn(x))}</option>`).join('');
+  return html;
+}
+function srcSectionOptions(chapterId, cur) {
+  const c = SRC.chapters.find(x => x.id === chapterId);
+  return srcOptions(c ? (c.sections || []) : [], cur,
+    s => `${s.no} ${s.title_zh || ''}`, '未分节', srcSectionName(cur) || cur);
+}
+function srcKpOptions(sectionId, cur, curName) {
+  const list = SRC.kps.filter(k => k.sectionId === sectionId);
+  return srcOptions(list, cur, k => {
+    const sec = srcSectionName(k.sectionId);
+    return (sec ? sec + ' · ' : '') + k.name;
+  }, '未指定知识点', curName || cur);
+}
+function srcSelect(i, field, html) {
+  return `<select data-field="${field}" onchange="onSrcField(${i},'${field}',this.value)">${html}</select>`;
+}
+async function openSourceModal(paperId) {
+  const p = papers.find(x => x.id === paperId);
+  if (!p) { toast('试卷不存在，请刷新'); return; }
+  const ids = Array.isArray(p.question_ids) ? p.question_ids : [];
+  if (!ids.length) { toast('这份试卷没有题目ID'); return; }
+  SRC.paperId = paperId; SRC.title = p.title; SRC.qs = []; SRC.dirty.clear(); SRC.loading = false;
+  $('#sourceModal').classList.remove('hidden');
+  $('#srcTitle').textContent = '题目来源 · ' + p.title;
+  $('#srcMsg').textContent = '读取中…';
+  $('#srcBody').innerHTML = '<div class="muted">加载中…</div>';
+  $('#srcSave').disabled = true; $('#srcSave').textContent = '保存修改';
+  try {
+    const [qr, or, sr, kr] = await Promise.all([
+      callFn('apListQuestions', { ids, limit: 1000 }),
+      callFn('apAiExam', { action: 'outline' }),
+      callFn('apSources', { action: 'list' }),
+      callFn('apKnowledgePoints', { action: 'list' }),
+    ]);
+    const byId = new Map((qr.questions || []).map(q => [q.id, q]));
+    SRC.qs = ids.map(id => byId.get(id)).filter(Boolean);
+    SRC.chapters = or.chapters || [];
+    SRC.sources = sr.sources || [];
+    SRC.files = qr.sourceFiles || [];
+    SRC.kps = kr.points || [];
+    // 若当前题引用的文件不在候选列表里（例如已被删除），补一条占位，避免保存时被清空
+    const fileIds = new Set(SRC.files.map(f => f.id));
+    for (const q of SRC.qs) {
+      if (q.sourceFileId && !fileIds.has(q.sourceFileId)) {
+        SRC.files.push({ id: q.sourceFileId, filename: q.fileName || q.sourceFileId });
+        fileIds.add(q.sourceFileId);
+      }
+    }
+    SRC.loading = true;
+    $('#srcMsg').textContent = `共 ${SRC.qs.length} 题 · 修改后点「保存修改」写回题库`;
+    renderSourceRows();
+  } catch (e) {
+    $('#srcMsg').textContent = '';
+    $('#srcBody').innerHTML = '<div style="color:var(--red)">加载失败：' + esc(e.message) + '</div>';
+  }
+}
+function closeSourceModal() { $('#sourceModal').classList.add('hidden'); }
+function renderSourceRows() {
+  $('#srcBody').innerHTML = SRC.qs.length ? `
+    <div class="src-wrap"><table class="src-table">
+      <thead><tr><th style="width:38px">#</th><th style="width:250px">题目</th><th>章</th><th>节</th><th>来源</th><th>PDF 文件</th><th>知识点</th></tr></thead>
+      <tbody>${SRC.qs.map((q, i) => `<tr id="srcRow${i}">${srcRowCells(i, q)}</tr>`).join('')}</tbody>
+    </table></div>` : '<div class="muted">这份试卷没有可显示的题目</div>';
+}
+function srcRowCells(i, q) {
+  return `
+    <td><b>${i + 1}</b><div class="small muted">${esc(q.number || '')}</div></td>
+    <td><div class="src-stem" title="${esc(q.stem || '')}">${esc((q.stem || '').replace(/\s+/g, ' ').slice(0, 90)) || '（无题干）'}</div></td>
+    <td>${srcSelect(i, 'chapterId', srcOptions(SRC.chapters.map(c => ({ id: c.id, name: `第${c.no}章 ${c.title_zh || ''}` })), q.chapterId, c => c.name, '未分章', srcChapterName(q.chapterId) || q.chapterId))}</td>
+    <td>${srcSelect(i, 'sectionId', srcSectionOptions(q.chapterId, q.sectionId))}</td>
+    <td>${srcSelect(i, 'sourceId', srcOptions(SRC.sources, q.sourceId, s => s.name, '未指定来源', q.sourceName || q.sourceId))}</td>
+    <td>${srcSelect(i, 'sourceFileId', srcOptions(SRC.files.map(f => ({ id: f.id, name: f.filename || f.id })), q.sourceFileId, f => f.name, '未指定 PDF', q.fileName || q.sourceFileId))}</td>
+    <td>${srcSelect(i, 'knowledgePointId', srcKpOptions(q.sectionId,
+      q.knowledgePointId !== undefined ? q.knowledgePointId : (q.knowledgePoint && q.knowledgePoint.id),
+      q.knowledgePoint && q.knowledgePoint.name))}</td>`;
+}
+function onSrcField(i, field, value) {
+  if (!SRC.loading) return;
+  const q = SRC.qs[i]; if (!q) return;
+  q[field] = value || null;
+  if (field === 'chapterId') { q.sectionId = null; q.knowledgePointId = null; }
+  if (field === 'sectionId') q.knowledgePointId = null;
+  const tr = $('#srcRow' + i);
+  if (tr) tr.innerHTML = srcRowCells(i, q);
+  SRC.dirty.add(i);
+  $('#srcSave').disabled = false;
+  $('#srcSave').textContent = `保存修改 (${SRC.dirty.size})`;
+}
+async function saveSourceEdits() {
+  if (!SRC.dirty.size) return;
+  const btn = $('#srcSave'); btn.disabled = true; btn.textContent = '保存中…';
+  let ok = 0, fail = 0;
+  for (const i of SRC.dirty) {
+    const q = SRC.qs[i]; if (!q) continue;
+    const patch = {};
+    for (const f of SRC_FIELDS) patch[f] = q[f] || null;
+    try {
+      await callFn('apUpdateQuestion', { id: q.id, patch });
+      ok++;
+    } catch (e) { fail++; }
+  }
+  if (fail) {
+    $('#srcMsg').textContent = `保存 ${ok} 题，失败 ${fail} 题`;
+    toast(`保存 ${ok} 题，失败 ${fail} 题`);
+    btn.disabled = false; btn.textContent = `保存修改 (${SRC.dirty.size})`;
+  } else {
+    SRC.dirty.clear();
+    $('#srcMsg').textContent = `已保存 ${ok} 题的来源信息`;
+    btn.disabled = true; btn.textContent = '保存修改';
+    toast('已保存回题库');
+  }
+}
 function showTab(which) {
   $('#viewGrade').classList.toggle('hidden', which !== 'grade');
   $('#viewAnalysis').classList.toggle('hidden', which !== 'analysis');
@@ -150,6 +303,7 @@ async function loadPapers() {
         <button class="small" title="打开答案页：MCQ 标出正确选项，FRQ 附参考答案" onclick="event.stopPropagation();viewAnswers('${esc(p.id)}')">查看答案</button>
         <button class="small" title="保留原卷，带着本题目的选题去组卷页重新生成" onclick="event.stopPropagation();copyPaper('${esc(p.id)}')">复制</button>
         <button class="small danger" title="删除该试卷及全部作答、成绩" onclick="event.stopPropagation();delPaper('${esc(p.id)}')">删除</button>
+        <button class="small" style="margin-left:auto" title="查看并修改本卷每道题的章、节、来源、PDF 文件、知识点" onclick="event.stopPropagation();openSourceModal('${esc(p.id)}')">来源</button>
       </div>
     </div>`).join('') || '<div class="muted small">还没有试卷</div>';
   if (scrollBox) scrollBox.scrollTop = keepTop;
