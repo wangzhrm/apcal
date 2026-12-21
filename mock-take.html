@@ -6,7 +6,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <title>AP Calculus BC · 模考</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-<link rel="stylesheet" href="exam-style.css?v=20261217a">
+<link rel="stylesheet" href="exam-style.css?v=20261221b">
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
 <script src="https://static.cloudbase.net/cloudbase-js-sdk/3.11.2/cloudbase.full.js"></script>
@@ -149,6 +149,13 @@ const $ = s => document.querySelector(s);
 const $$ = s => Array.from(document.querySelectorAll(s));
 const ENV_ID = 'civil-prawn-d0gflguvzee35fad8';
 const PART_LABEL = {'1A':'Section I, Part A（禁用计算器）','1B':'Section I, Part B（可用计算器）','2A':'Section II, Part A（可用计算器）','2B':'Section II, Part B（禁用计算器）'};
+// 只有 Section I Part B / Section II Part A 允许计算器；同时尊重题库里的 calculator 字段。
+function calcAllowed(q){
+  if(!q) return false;
+  const part = String(q.examPart || '').toUpperCase();
+  if(!['1B','2A'].includes(part)) return false;
+  return String(q.calculator || '').toLowerCase() !== 'no';
+}
 let app=null, paperId=new URLSearchParams(location.search).get('paper')||'';
 let userToken='', attToken='', attemptId='', paper=null, questions=[], timingPlan=null;
 let answers={}, flagged=[], violations=0, violLog=[], startedAt=Date.now();
@@ -270,11 +277,18 @@ function startTick(){
 }
 function updateCalcVisibility(){
   const s=segs[segIdx];
-  const need=!s.rest && s.qs[qIdx] && ['1B','2A'].includes(s.qs[qIdx].examPart);
+  const need=!s.rest && calcAllowed(s.qs[qIdx]);
   $('#calcCol').classList.toggle('hidden',!need);
+  // 禁用部分连按钮也不显示，避免学生误点打开计算器
+  $('#calcToggle').classList.toggle('hidden',!need);
   if(need&&desmos) setTimeout(()=>desmos.resize&&desmos.resize(),100);
 }
-function toggleCalc(){ $('#calcCol').classList.toggle('hidden'); if(desmos) setTimeout(()=>desmos.resize&&desmos.resize(),100); }
+function toggleCalc(){
+  const s=segs[segIdx];
+  if(!s || s.rest || !calcAllowed(s.qs[qIdx])) return;
+  $('#calcCol').classList.toggle('hidden');
+  if(desmos) setTimeout(()=>desmos.resize&&desmos.resize(),100);
+}
 function initDesmos(){
   if(desmos||!window.Desmos) return;
   try{
@@ -308,7 +322,7 @@ function renderQ(){
   $$('#qarea .rendered').forEach(el=>renderMath(el));
   $('#qProgress').textContent=`第 ${qIdx+1} / ${s.qs.length} 题`;
   $('#submitBtn').classList.toggle('hidden',!isLastQuestion());
-  $('#calcCol').classList.toggle('hidden',!['1B','2A'].includes(q.examPart));
+  updateCalcVisibility();
   $('#qarea').scrollTop=0;
   if(desmos) setTimeout(()=>desmos.resize&&desmos.resize(),100);
 }
