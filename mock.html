@@ -379,16 +379,25 @@ async function generateAll(){
   showStage('preview');
   status.innerHTML='<span class="run">正在连接 AI，准备生成整卷…</span>';
   closeEdgeDrawer('ai',true);   // 让出中间区域，实时显示生成进度与题目
+  const usageTotal={}; let costTotal=0;
   try{
     for(const part of PART_ORDER){
       status.innerHTML=`<span class="run">正在生成并复核 ${esc(PART_LABEL[part])} …（约需 30-90 秒）</span>`;
-      const r=await callAi('aiGenerate',{chapterIds:Array.from(selectedCh),sectionIds:selectedSectionIds(),part});
+      // 把之前分区已生成的题干传给云函数，确保同一套卷内跨 part 也不出现同函数/同设定的题
+      const priorStems=draft.map(q=>q.stem).filter(Boolean);
+      const r=await callAi('aiGenerate',{chapterIds:Array.from(selectedCh),sectionIds:selectedSectionIds(),part,priorStems});
       const qs=r.questions||[];
       qs.forEach(q=>draft.push(q));
+      for(const [m,u] of Object.entries(r.usage||{})){
+        const s=usageTotal[m]||(usageTotal[m]={calls:0,input:0,output:0,cacheHit:0});
+        s.calls+=u.calls||0; s.input+=u.input||0; s.output+=u.output||0; s.cacheHit+=u.cacheHit||0;
+      }
+      costTotal+=Number(r.cost&&r.cost.cny||0);
       status.innerHTML=`<span class="ok">✓ ${esc(PART_LABEL[part])}：已生成 ${qs.length} 题</span>`;
       renderPreview();
     }
-    status.innerHTML='<span class="ok">✓ 整卷生成完成，共 '+draft.length+' 题。可直接在中间预览；需要入库时从左侧抽屉点「确认组卷」。</span>';
+    const costTxt=costTotal>0?` · 本次 AI 成本约 ¥${costTotal.toFixed(4)}（按官方价目估算）`:'';
+    status.innerHTML='<span class="ok">✓ 整卷生成完成，共 '+draft.length+' 题'+costTxt+'。可直接在中间预览；需要入库时从左侧抽屉点「确认组卷」。</span>';
     $('#commitBox').style.display='';
   }catch(e){ status.innerHTML='<span style="color:var(--red)">生成失败：'+esc(e.message)+'</span>'; toast(e.message); }
   finally{ btn.classList.remove('locked'); btn.textContent='生成整卷（42 题）'; }
