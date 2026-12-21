@@ -381,7 +381,7 @@ async function generateAll(){
   closeEdgeDrawer('ai',true);   // 让出中间区域，实时显示生成进度与题目
   try{
     for(const part of PART_ORDER){
-      status.innerHTML=`<span class="run">正在生成 ${esc(PART_LABEL[part])} …（约需 20-60 秒）</span>`;
+      status.innerHTML=`<span class="run">正在生成并复核 ${esc(PART_LABEL[part])} …（约需 30-90 秒）</span>`;
       const r=await callAi('aiGenerate',{chapterIds:Array.from(selectedCh),sectionIds:selectedSectionIds(),part});
       const qs=r.questions||[];
       qs.forEach(q=>draft.push(q));
