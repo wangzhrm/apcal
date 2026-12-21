@@ -38,7 +38,12 @@
   .calc-bar{padding:7px 10px;font-size:12px;color:var(--muted);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;background:#f0f2f5}
   #desmos{flex:1;min-height:420px}
   .qblock{margin-bottom:22px}
-  .qblock .qno{display:inline-block;background:#eef4ff;color:#2b6cb0;border-radius:5px;padding:2px 9px;font-size:calc(12px * var(--qscale));font-weight:600;margin-right:8px}
+  .qhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+  .qblock .qno{display:inline-block;background:#eef4ff;color:#2b6cb0;border-radius:5px;padding:2px 9px;font-size:calc(12px * var(--qscale));font-weight:600}
+  .review-flag{margin-left:auto;border:1px solid #cbd5e1;background:#fff;color:#64748b;border-radius:6px;padding:4px 9px;font-size:calc(12px * var(--qscale));font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+  .review-flag:hover{border-color:#d93025;color:#d93025;background:#fff6f5}
+  .review-flag.on{border-color:#d93025;color:#d93025;background:#fff1f0}
+  .review-flag .flag-icon{font-size:calc(14px * var(--qscale));line-height:1}
   .qblock .rendered{font-size:calc(15px * var(--qscale));line-height:1.6}
   .opts{margin-top:10px;display:flex;flex-direction:column;gap:7px}
   .opt{border:1px solid var(--line);border-radius:6px;padding:9px 12px;cursor:pointer;transition:.12s;display:flex;gap:9px;align-items:flex-start}
@@ -53,6 +58,29 @@
   .frq-photo{max-width:320px;border:1px solid var(--line);border-radius:6px;margin-top:6px;display:block}
   .take-foot{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);padding:9px 16px;display:flex;align-items:center;gap:10px;z-index:15;box-shadow:0 -2px 8px rgba(0,0,0,.05)}
   .take-foot .hint{margin-left:auto}
+  /* 底部题号按钮 + 题目导航菜单 */
+  .qnav-btn{background:#111827;color:#fff;border:0;border-radius:18px;padding:6px 14px;font-size:13px;font-weight:600;cursor:pointer;line-height:1.2;white-space:nowrap}
+  .qnav-btn:hover{background:#1f2937}
+  .qnav-btn:focus-visible{outline:2px solid #93c5fd;outline-offset:2px}
+  .qmenu-overlay{position:fixed;inset:0;z-index:900;background:rgba(15,23,42,.38);display:flex;align-items:flex-end;justify-content:center;padding-bottom:60px}
+  .qmenu{background:#fff;border-radius:14px;box-shadow:0 -8px 40px rgba(15,23,42,.25);width:min(720px,92vw);max-height:74vh;overflow:auto;padding:18px 22px 20px;position:relative}
+  .qmenu::after{content:'';position:absolute;bottom:-9px;left:50%;transform:translateX(-50%);width:18px;height:18px;background:#fff;transform:translateX(-50%) rotate(45deg)}
+  .qmenu-head{display:flex;align-items:center;justify-content:center;position:relative;border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:12px}
+  .qmenu-head h3{margin:0;font-size:17px;font-weight:700;text-align:center}
+  .qmenu-close{position:absolute;right:0;top:-4px;border:0;background:none;font-size:22px;color:#64748b;cursor:pointer;line-height:1}
+  .qmenu-close:hover{color:#111827}
+  .qmenu-legend{display:flex;justify-content:center;align-items:center;gap:22px;flex-wrap:wrap;color:#64748b;font-size:12px;border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:14px}
+  .qmenu-legend span{display:inline-flex;align-items:center;gap:6px}
+  .lg-pin{font-size:16px}
+  .lg-unanswered{width:16px;height:16px;border:2px dashed #64748b;background:#fff;border-radius:3px;display:inline-block}
+  .lg-flag{color:#d93025;font-size:16px}
+  .qmenu-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(38px,1fr));gap:9px;max-width:620px;margin:0 auto}
+  .qnum{position:relative;height:38px;border:1px solid #1d4ed8;border-radius:6px;background:#1d4ed8;color:#fff;font-size:14px;font-weight:600;cursor:pointer;padding:0}
+  .qnum:hover{filter:brightness(1.08)}
+  .qnum.unanswered{background:#fff;color:#334155;border:2px dashed #64748b}
+  .qnum.current::before{content:'📍';position:absolute;top:-16px;left:50%;transform:translateX(-50%);font-size:15px;line-height:1}
+  .qnum.flagged::after{content:'⚑';position:absolute;top:-9px;right:-7px;font-size:17px;line-height:1;color:#d93025;text-shadow:0 0 2px #fff,0 0 2px #fff}
+  .qmenu-actions{display:flex;justify-content:center;margin-top:18px}
   .break-screen{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;background:#0f172a;color:#fff;gap:14px}
   .break-screen .timer{font-size:64px;font-weight:700;font-variant-numeric:tabular-nums}
   .intro{max-width:640px;margin:40px auto}
@@ -126,10 +154,26 @@
   </div>
   <div class="take-foot">
     <button onclick="prevQ()">← 上一题</button>
-    <span id="qProgress">第 1 / 1 题</span>
+    <button class="qnav-btn" id="qProgress" onclick="toggleQuestionMenu()" title="点击打开题目导航">Question 1 of 1 ▾</button>
     <button class="primary" onclick="nextQ()">下一题 →</button>
     <button id="submitBtn" class="primary hidden" onclick="confirmSubmit()">交卷</button>
     <span class="hint">答案自动保存 · 请勿切屏</span>
+  </div>
+  <!-- 题目导航菜单 -->
+  <div id="qmenuOverlay" class="qmenu-overlay hidden" onclick="if(event.target===this) closeQuestionMenu()">
+    <div class="qmenu" onclick="event.stopPropagation()">
+      <div class="qmenu-head">
+        <h3 id="qmenuTitle">题目导航</h3>
+        <button class="qmenu-close" onclick="closeQuestionMenu()" aria-label="关闭题目导航">×</button>
+      </div>
+      <div class="qmenu-legend">
+        <span><i class="lg-pin">📍</i> Current</span>
+        <span><i class="lg-unanswered"></i> Unanswered</span>
+        <span><i class="lg-flag">⚑</i> For Review</span>
+      </div>
+      <div id="qmenuGrid" class="qmenu-grid"></div>
+      <div class="qmenu-actions"><button onclick="closeQuestionMenu()">返回答题</button></div>
+    </div>
   </div>
 </div>
 
@@ -216,6 +260,7 @@ let answers={}, flagged=[], violations=0, violLog=[], startedAt=Date.now();
 let segs=[], segIdx=0, qIdx=0, remain=0, tick=null, breakLeft=0, breakTimer=null;
 let desmos=null, lastViolAt=0, submitted=false;
 let examActive=false, paused=false, suppressViolation=false;
+let qmenuOpen=false;
 
 function toast(m){ const t=$('#toast'); t.textContent=m; t.classList.remove('hidden'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.add('hidden'),2600); }
 function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
@@ -302,12 +347,14 @@ function requestFull(){
 }
 function enterSeg(i){
   if(i>=segs.length){ doSubmit(); return; }
+  closeQuestionMenu();
   segIdx=i; qIdx=0; const s=segs[i];
   if(s.rest){ enterBreak(s.minutes); return; }
   $('#breakView').classList.add('hidden'); $('#examView').classList.remove('hidden');
   remain=s.minutes*60; secLabel(s); updateCalcVisibility(); renderQ(); startTick();
 }
 function enterBreak(min){
+  closeQuestionMenu();
   $('#examView').classList.add('hidden'); $('#breakView').classList.remove('hidden');
   breakLeft=min*60; $('#breakTimer').textContent=fmtTime(breakLeft);
   clearInterval(breakTimer);
@@ -362,8 +409,13 @@ function initDesmos(){
 function renderQ(){
   const s=segs[segIdx]; if(s.rest) return;
   const q=s.qs[qIdx]; if(!q){ nextSeg(); return; }
-  const a=answers[q.id];
-  let html=`<div class="qblock"><div><span class="qno">第 ${globalNo()} 题</span><span class="hint">${esc(PART_LABEL[q.examPart]||q.examPart)}</span></div>
+  const a=answers[q.id], marked=isFlagged(q.id);
+  let html=`<div class="qblock"><div class="qhead">
+    <span class="qno">第 ${qIdx+1} 题</span>
+    <span class="hint">${esc(PART_LABEL[q.examPart]||q.examPart)}</span>
+    <button type="button" class="review-flag ${marked?'on':''}" onclick="toggleFlag('${esc(q.id)}')" title="标记后可在题目导航中看到红旗">
+      <span class="flag-icon">${marked?'⚑':'⚑'}</span> ${marked?'Marked for Review':'Mark for Review'}
+    </button></div>
     <div class="rendered">${esc(q.stem)}</div>`;
   if(q.type==='mc'){
     html+='<div class="opts">'+(q.choices||[]).map(c=>{
@@ -383,14 +435,47 @@ function renderQ(){
   html+='</div>';
   $('#qarea').innerHTML=html;
   $$('#qarea .rendered').forEach(el=>renderMath(el));
-  $('#qProgress').textContent=`第 ${qIdx+1} / ${s.qs.length} 题`;
+  updateNavBtn();
   $('#submitBtn').classList.toggle('hidden',!isLastQuestion());
   updateCalcVisibility();
   $('#qarea').scrollTop=0;
   if(desmos) setTimeout(()=>desmos.resize&&desmos.resize(),100);
+  if(qmenuOpen) renderQMenu();
 }
 function globalNo(){ let n=0; for(let i=0;i<segIdx;i++) n+=segs[i].qs.length; return n+qIdx+1; }
 function isLastQuestion(){ return segIdx===segs.length-1 && qIdx===segs[segIdx].qs.length-1; }
+function isAnswered(qid){ const v=answers[qid]; return v!==undefined && v!==null && String(v).trim()!==''; }
+function isFlagged(qid){ return flagged.some(x=>String(x)===String(qid)); }
+function toggleFlag(qid){
+  const i=flagged.findIndex(x=>String(x)===String(qid));
+  if(i>=0) flagged.splice(i,1); else flagged.push(qid);
+  renderQ(); autoSave();
+}
+function updateNavBtn(){
+  const s=segs[segIdx]; if(!s||s.rest) return;
+  $('#qProgress').textContent=`Question ${qIdx+1} of ${s.qs.length} ▾`;
+}
+function renderQMenu(){
+  const s=segs[segIdx]; if(!s||s.rest) return;
+  $('#qmenuTitle').textContent=(s.label||'Section')+' · 题目导航';
+  $('#qmenuGrid').innerHTML=s.qs.map((q,i)=>{
+    const cls=['qnum', isAnswered(q.id)?'answered':'unanswered'];
+    if(i===qIdx) cls.push('current');
+    if(isFlagged(q.id)) cls.push('flagged');
+    const tip=(isFlagged(q.id)?'For Review · ':'')+(isAnswered(q.id)?'已作答':'未作答');
+    return `<button type="button" class="${cls.join(' ')}" title="${tip}" onclick="jumpToQuestion(${i})">${i+1}</button>`;
+  }).join('');
+}
+function openQuestionMenu(){
+  if(!examActive||submitted) return;
+  qmenuOpen=true; renderQMenu(); $('#qmenuOverlay').classList.remove('hidden');
+}
+function closeQuestionMenu(){ qmenuOpen=false; $('#qmenuOverlay').classList.add('hidden'); }
+function toggleQuestionMenu(){ qmenuOpen?closeQuestionMenu():openQuestionMenu(); }
+function jumpToQuestion(i){
+  const s=segs[segIdx]; if(!s||s.rest||i<0||i>=s.qs.length) return;
+  qIdx=i; closeQuestionMenu(); renderQ();
+}
 function pick(qid,label){ answers[qid]=label; renderQ(); autoSave(); }
 function setFrq(qid){ const el=$('#frq-'+qid); if(el){ answers[qid]=el.value; flaggedFlag(qid); } }
 let saveTimer=null;
@@ -447,6 +532,7 @@ function autoSave(cb){
 function confirmSubmit(){ if(confirm('确认交卷？交卷后不能再修改答案。')) doSubmit(); }
 function doSubmit(){
   if(submitted) return; submitted=true;
+  closeQuestionMenu();
   clearInterval(tick); clearInterval(breakTimer);
   const dur=Math.round((Date.now()-startedAt)/1000);
   callAi('mockSubmit',{attemptId,token:attToken,answers,violations,violationLog:violLog,durationSeconds:dur})
@@ -466,6 +552,7 @@ function bindViolations(){
 }
 function onViolation(reason){
   if(submitted||!examActive||suppressViolation) return;
+  closeQuestionMenu();
   const now=Date.now(); if(now-lastViolAt<1500) return; lastViolAt=now;
   violations++; violLog.push({time:nowStr(),reason});
   $('#violBadge').textContent='违规 '+violations+' 次';
