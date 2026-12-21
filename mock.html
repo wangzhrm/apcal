@@ -382,7 +382,7 @@ async function generateAll(){
   const usageTotal={}; let costTotal=0;
   try{
     for(const part of PART_ORDER){
-      status.innerHTML=`<span class="run">正在生成并复核 ${esc(PART_LABEL[part])} …（约需 30-90 秒）</span>`;
+      status.innerHTML=`<span class="run">正在生成并复核 ${esc(PART_LABEL[part])} …（含逐题验算，约需 1-5 分钟）</span>`;
       // 把之前分区已生成的题干传给云函数，确保同一套卷内跨 part 也不出现同函数/同设定的题
       const priorStems=draft.map(q=>q.stem).filter(Boolean);
       const r=await callAi('aiGenerate',{chapterIds:Array.from(selectedCh),sectionIds:selectedSectionIds(),part,priorStems});
