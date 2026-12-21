@@ -261,6 +261,10 @@ let segs=[], segIdx=0, qIdx=0, remain=0, tick=null, breakLeft=0, breakTimer=null
 let desmos=null, lastViolAt=0, submitted=false;
 let examActive=false, suppressViolation=false;
 let qmenuOpen=false;
+let timingState=null, segEnds=[], serverBase=0, perfBase=0;
+// 用服务端时间 + 单调时钟计时，改本机系统时间也不会影响倒计时
+function serverNow(){ return serverBase+(performance.now()-perfBase); }
+function syncServerTime(t){ serverBase=Number(t||Date.now()); perfBase=performance.now(); }
 
 function toast(m){ const t=$('#toast'); t.textContent=m; t.classList.remove('hidden'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.add('hidden'),2600); }
 function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
@@ -299,11 +303,18 @@ async function doLogin(){
 async function getPaper(){
   const r=await callAi('mockGetPaper',{paperId,token:userToken});
   if(r.status==='submitted'){ showDone('这份试卷你已经提交过了。'); return; }
-  attToken=r.token; attemptId=r.attemptId; paper=r.paper; questions=r.questions||[]; timingPlan=r.timingPlan;
+  attToken=r.token; attemptId=r.attemptId; paper=r.paper; questions=r.questions||[];
+  syncServerTime(r.serverNow);
+  timingState=r.timingState||null;
+  timingPlan=(timingState&&timingState.plan)||r.timingPlan;
+  segEnds=timingState&&Array.isArray(timingState.ends)?timingState.ends.map(Number):[];
+  startedAt=(timingState&&Number(timingState.startedAt))||Date.now();
   answers=r.answers||{}; flagged=r.flagged||[]; violations=Number(r.violations)||0; violLog=r.violationLog||[];
   buildSegments();
   $('#introTiming').textContent=describeTiming();
-  $('#loginView').classList.add('hidden'); $('#introView').classList.remove('hidden');
+  $('#loginView').classList.add('hidden');
+  if(segEnds.length===segs.length && segEnds.every(Number.isFinite)) resumeStartedExam();
+  else $('#introView').classList.remove('hidden');
 }
 function describeTiming(){
   if(!timingPlan) return '本卷计时 90 分钟。';
@@ -325,15 +336,38 @@ function buildSegments(){
   const assigned=new Set(segs.flatMap(s=>s.qs.map(q=>q.id)));
   const left=questions.filter(q=>!assigned.has(q.id));
   const first=segs.find(s=>!s.rest); if(first) left.forEach(q=>first.qs.push(q));
-  segs=segs.filter(s=>s.rest||s.qs.length);
+  // 不删除空段落：段落数量必须与固定时间线的 segEnds 一一对应
 }
 
-function startExam(){
-  startedAt=Date.now(); examActive=true;
-  $('#introView').classList.add('hidden'); $('#examView').classList.remove('hidden');
-  initDesmos(); bindViolations();
+async function startExam(){
   requestFull();   // 必须在用户点击的处理函数内请求全屏
-  enterSeg(0);
+  try{
+    const r=await callAi('mockStart',{attemptId,token:attToken});
+    syncServerTime(r.serverNow);
+    timingState=r.timingState;
+    timingPlan=timingState.plan||timingPlan;
+    segEnds=timingState.ends.map(Number);
+    startedAt=Number(timingState.startedAt);
+    buildSegments();
+    resumeStartedExam();
+  }catch(e){ toast('启动考试失败：'+e.message); }
+}
+function resumeStartedExam(){
+  examActive=true;
+  $('#loginView').classList.add('hidden'); $('#introView').classList.add('hidden');
+  $('#doneView').classList.add('hidden'); $('#breakView').classList.add('hidden'); $('#examView').classList.remove('hidden');
+  initDesmos(); bindViolations();
+  const idx=currentSegIndex();
+  if(idx>=segs.length){ doSubmit(); return; }
+  enterSeg(idx);
+}
+function currentSegIndex(){
+  const now=serverNow();
+  for(let i=0;i<segEnds.length;i++) if(now<segEnds[i]) return i;
+  return segEnds.length;
+}
+function remainingSeconds(i){
+  return Math.max(0,Math.ceil((segEnds[i]-serverNow())/1000));
 }
 // 请求全屏（浏览器要求由用户手势触发）
 function requestFull(){
@@ -350,31 +384,37 @@ function enterSeg(i){
   closeQuestionMenu();
   $('#warnOverlay').classList.add('hidden');
   segIdx=i; qIdx=0; const s=segs[i];
-  if(s.rest){ enterBreak(s.minutes); return; }
+  if(s.rest){ enterBreak(); return; }
   $('#breakView').classList.add('hidden'); $('#examView').classList.remove('hidden');
-  remain=s.minutes*60; secLabel(s); updateCalcVisibility(); renderQ(); startTick();
+  remain=remainingSeconds(i); secLabel(s); updateCalcVisibility(); renderQ(); startTick(segEnds[i]);
 }
-function enterBreak(min){
+function enterBreak(){
   closeQuestionMenu();
   $('#examView').classList.add('hidden'); $('#breakView').classList.remove('hidden');
-  breakLeft=min*60; $('#breakTimer').textContent=fmtTime(breakLeft);
+  breakLeft=remainingSeconds(segIdx); $('#breakTimer').textContent=fmtTime(breakLeft);
   clearInterval(breakTimer);
-  breakTimer=setInterval(()=>{ breakLeft--; $('#breakTimer').textContent=fmtTime(breakLeft); if(breakLeft<=0){ clearInterval(breakTimer); enterSeg(segIdx+1); } },1000);
+  const tickBreak=()=>{
+    breakLeft=remainingSeconds(segIdx);
+    $('#breakTimer').textContent=fmtTime(breakLeft);
+    if(breakLeft<=0){ clearInterval(breakTimer); enterSeg(segIdx+1); }
+  };
+  breakTimer=setInterval(tickBreak,1000);
 }
 function secLabel(s){
   const parts=[...new Set(s.qs.map(q=>q.examPart))];
   $('#secLabel').textContent=s.label+(parts.length?' · '+parts.join(', '):'');
   $('#segProgress').textContent='第 '+(segIdx+1)+' / '+segs.filter(x=>!x.rest).length+' 部分';
 }
-function startTick(){
+function startTick(endTs){
   clearInterval(tick);
-  tick=setInterval(()=>{
-    remain--;
+  const tickFn=()=>{
+    remain=Number.isFinite(endTs)?Math.max(0,Math.ceil((endTs-serverNow())/1000)):remain;
     $('#timer').textContent=fmtTime(remain);
     $('#timer').classList.toggle('warn',remain<=300);
     if(remain<=0){ clearInterval(tick); autoSave(()=>{ toast('本部分时间到'); enterSeg(segIdx+1); }); }
-  },1000);
-  $('#timer').textContent=fmtTime(remain);
+  };
+  tickFn();
+  tick=setInterval(tickFn,1000);
 }
 function updateCalcVisibility(){
   const s=segs[segIdx];
@@ -534,7 +574,7 @@ function doSubmit(){
   if(submitted) return; submitted=true;
   closeQuestionMenu();
   clearInterval(tick); clearInterval(breakTimer);
-  const dur=Math.round((Date.now()-startedAt)/1000);
+  const dur=Math.max(0,Math.round((serverNow()-startedAt)/1000));
   callAi('mockSubmit',{attemptId,token:attToken,answers,violations,violationLog:violLog,durationSeconds:dur})
     .then(()=>showDone('你的答卷已提交，老师批改后会反馈结果。'))
     .catch(e=>{ submitted=false; toast('提交失败：'+e.message); });
