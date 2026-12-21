@@ -294,6 +294,7 @@ function changeFont(d){
 async function doLogin(){
   $('#loginMsg').textContent='';
   if(!paperId){ $('#loginMsg').textContent='链接缺少试卷编号'; return; }
+  requestFull();   // 登录点击属于用户手势，立即请求全屏；重新登录恢复考试时同样保持全屏
   try{
     const r=await callAi('studentLogin',{username:$('#user').value.trim(),password:$('#pass').value});
     userToken=r.token;
@@ -310,6 +311,7 @@ async function getPaper(){
   segEnds=timingState&&Array.isArray(timingState.ends)?timingState.ends.map(Number):[];
   startedAt=(timingState&&Number(timingState.startedAt))||Date.now();
   answers=r.answers||{}; flagged=r.flagged||[]; violations=Number(r.violations)||0; violLog=r.violationLog||[];
+  renderViolBadge();   // 恢复考试时立即显示数据库里已有的累计违规次数
   buildSegments();
   $('#introTiming').textContent=describeTiming();
   $('#loginView').classList.add('hidden');
@@ -581,10 +583,17 @@ function doSubmit(){
 }
 function showDone(msg){ $('#loginView').classList.add('hidden'); $('#introView').classList.add('hidden'); $('#examView').classList.add('hidden'); $('#breakView').classList.add('hidden'); $('#doneView').classList.remove('hidden'); $('#doneMsg').textContent=msg; }
 
+function renderViolBadge(){
+  const el=$('#violBadge'); if(el) el.textContent='违规 '+(Number(violations)||0)+' 次';
+}
+
 // 违规检测：弹出警告 + 一键恢复全屏；计时始终继续，切屏/退出全屏由浏览器决定，网页只能在发生后立即拦截提示
 function bindViolations(){
   if(bindViolations._done) return; bindViolations._done=true;
-  document.addEventListener('visibilitychange',()=>{ if(document.hidden) onViolation('切换了标签页 / 最小化了窗口'); });
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden) onViolation('切换了标签页 / 最小化了窗口');
+    else if(examActive && !submitted) requestFull();   // 回到考试页面时恢复全屏
+  });
   window.addEventListener('blur',()=>{ if(!suppressViolation) onViolation('窗口失去焦点（切换到了其他软件或窗口）'); });
   document.addEventListener('fullscreenchange',()=>{ if(examActive && !document.fullscreenElement && !suppressViolation) onViolation('退出了全屏模式（例如按了 Esc）'); });
   // 关闭标签页 / 刷新：浏览器允许在动作发生前弹出原生确认框
@@ -595,7 +604,7 @@ function onViolation(reason){
   closeQuestionMenu();
   const now=Date.now(); if(now-lastViolAt<1500) return; lastViolAt=now;
   violations++; violLog.push({time:nowStr(),reason});
-  $('#violBadge').textContent='违规 '+violations+' 次';
+  renderViolBadge();
   clearTimeout(saveTimer); saveTimer=setTimeout(autoSave,600);
   // 弹警告；计时继续，不因警告弹窗暂停
   $('#warnReason').textContent='原因：'+reason+'（'+nowStr()+'）。本次操作已被计入违规。';
