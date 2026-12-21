@@ -259,7 +259,7 @@ let userToken='', attToken='', attemptId='', paper=null, questions=[], timingPla
 let answers={}, flagged=[], violations=0, violLog=[], startedAt=Date.now();
 let segs=[], segIdx=0, qIdx=0, remain=0, tick=null, breakLeft=0, breakTimer=null;
 let desmos=null, lastViolAt=0, submitted=false;
-let examActive=false, paused=false, suppressViolation=false;
+let examActive=false, suppressViolation=false;
 let qmenuOpen=false;
 
 function toast(m){ const t=$('#toast'); t.textContent=m; t.classList.remove('hidden'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.add('hidden'),2600); }
@@ -348,6 +348,7 @@ function requestFull(){
 function enterSeg(i){
   if(i>=segs.length){ doSubmit(); return; }
   closeQuestionMenu();
+  $('#warnOverlay').classList.add('hidden');
   segIdx=i; qIdx=0; const s=segs[i];
   if(s.rest){ enterBreak(s.minutes); return; }
   $('#breakView').classList.add('hidden'); $('#examView').classList.remove('hidden');
@@ -358,7 +359,7 @@ function enterBreak(min){
   $('#examView').classList.add('hidden'); $('#breakView').classList.remove('hidden');
   breakLeft=min*60; $('#breakTimer').textContent=fmtTime(breakLeft);
   clearInterval(breakTimer);
-  breakTimer=setInterval(()=>{ if(paused) return; breakLeft--; $('#breakTimer').textContent=fmtTime(breakLeft); if(breakLeft<=0){ clearInterval(breakTimer); enterSeg(segIdx+1); } },1000);
+  breakTimer=setInterval(()=>{ breakLeft--; $('#breakTimer').textContent=fmtTime(breakLeft); if(breakLeft<=0){ clearInterval(breakTimer); enterSeg(segIdx+1); } },1000);
 }
 function secLabel(s){
   const parts=[...new Set(s.qs.map(q=>q.examPart))];
@@ -366,9 +367,8 @@ function secLabel(s){
   $('#segProgress').textContent='第 '+(segIdx+1)+' / '+segs.filter(x=>!x.rest).length+' 部分';
 }
 function startTick(){
-  clearInterval(tick); paused=false;
+  clearInterval(tick);
   tick=setInterval(()=>{
-    if(paused) return;   // 违规警告弹窗期间暂停计时
     remain--;
     $('#timer').textContent=fmtTime(remain);
     $('#timer').classList.toggle('warn',remain<=300);
@@ -541,7 +541,7 @@ function doSubmit(){
 }
 function showDone(msg){ $('#loginView').classList.add('hidden'); $('#introView').classList.add('hidden'); $('#examView').classList.add('hidden'); $('#breakView').classList.add('hidden'); $('#doneView').classList.remove('hidden'); $('#doneMsg').textContent=msg; }
 
-// 违规检测：弹出警告 + 暂停计时 + 一键恢复全屏；切屏/退出全屏由浏览器决定，网页只能在发生后立即拦截提示
+// 违规检测：弹出警告 + 一键恢复全屏；计时始终继续，切屏/退出全屏由浏览器决定，网页只能在发生后立即拦截提示
 function bindViolations(){
   if(bindViolations._done) return; bindViolations._done=true;
   document.addEventListener('visibilitychange',()=>{ if(document.hidden) onViolation('切换了标签页 / 最小化了窗口'); });
@@ -557,15 +557,13 @@ function onViolation(reason){
   violations++; violLog.push({time:nowStr(),reason});
   $('#violBadge').textContent='违规 '+violations+' 次';
   clearTimeout(saveTimer); saveTimer=setTimeout(autoSave,600);
-  // 弹警告并暂停计时，学生确认后恢复
-  paused=true;
+  // 弹警告；计时继续，不因警告弹窗暂停
   $('#warnReason').textContent='原因：'+reason+'（'+nowStr()+'）。本次操作已被计入违规。';
   $('#warnCount').textContent='累计违规 '+violations+' 次';
   $('#warnOverlay').classList.remove('hidden');
 }
 function resumeExam(){
   $('#warnOverlay').classList.add('hidden');
-  paused=false;
   requestFull();
 }
 // 兼容旧调用
