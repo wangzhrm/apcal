@@ -209,3 +209,12 @@ tr:hover td { background: #fafcff; }
 #analyticsBox .an-th-kp .an-vname { font-size: 10px; font-weight: 400; color: #64748b; }
 #analyticsBox .an-rate.an-lv-section, #analyticsBox .an-rate.an-lv-kp { min-width: 34px; font-size: 11px; }
 #analyticsBox .an-rate.an-lv-kp { font-size: 10px; }
+
+/* 试卷题目来源弹窗：紧凑表格 + 可编辑下拉 */
+#sourceModal .box { max-width: 1180px; }
+#sourceModal .src-wrap { max-height: 66vh; overflow: auto; border: 1px solid var(--line); border-radius: 6px; }
+#sourceModal .src-table { font-size: 12px; }
+#sourceModal .src-table th { position: sticky; top: 0; z-index: 1; background: #f8fafc; }
+#sourceModal .src-table td { padding: 4px 6px; }
+#sourceModal .src-table select { max-width: 190px; width: 100%; font-size: 11px; padding: 2px 4px; }
+#sourceModal .src-stem { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
