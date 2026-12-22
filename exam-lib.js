@@ -201,7 +201,27 @@ function displayWithFigures(text, figures = []) {
 
 // ---------- 左侧悬停抽屉 ----------
 let _edgeTimer = null;
+let _edgePinned = false;   // 固定后不随鼠标离开自动收起
+function renderEdgePinBtn() {
+  document.querySelectorAll('[data-edge-pin]').forEach(btn => {
+    btn.textContent = _edgePinned ? '已固定' : '固定';
+    btn.classList.toggle('primary', _edgePinned);
+  });
+}
+function toggleEdgePin() {
+  _edgePinned = !_edgePinned;
+  if (_edgePinned) {
+    clearTimeout(_edgeTimer);
+    const drawer = document.querySelector('.edge-drawer');
+    const handle = document.querySelector('.edge-handle');
+    if (drawer) drawer.classList.add('open');
+    if (handle) handle.classList.add('hidden');
+  }
+  renderEdgePinBtn();
+}
 function initEdgeDrawer() {
+  _edgePinned = false;
+  renderEdgePinBtn();
   const hot = document.querySelector('.edge-hotzone');
   const handle = document.querySelector('.edge-handle');
   const drawer = document.querySelector('.edge-drawer');
@@ -212,6 +232,7 @@ function initEdgeDrawer() {
     if (handle) handle.classList.add('hidden');
   };
   const scheduleClose = () => {
+    if (_edgePinned) return;   // 已固定：鼠标移开不收起
     clearTimeout(_edgeTimer);
     _edgeTimer = setTimeout(() => {
       drawer.classList.remove('open');
@@ -227,10 +248,12 @@ function initEdgeDrawer() {
   drawer.addEventListener('mouseenter', () => clearTimeout(_edgeTimer));
   drawer.addEventListener('mouseleave', scheduleClose);
 }
-function closeEdgeDrawer() {
+function closeEdgeDrawer(force = false) {
+  if (_edgePinned && !force) return;   // 固定状态下，仅「收起」按钮可强制收起
   clearTimeout(_edgeTimer);
   document.querySelectorAll('.edge-drawer').forEach(d => d.classList.remove('open'));
   document.querySelectorAll('.edge-handle').forEach(h => h.classList.remove('hidden'));
+  if (force) { _edgePinned = false; renderEdgePinBtn(); }
 }
 function setEdgeDrawerVisible(visible) {
   const hot = document.querySelector('.edge-hotzone');
@@ -238,7 +261,7 @@ function setEdgeDrawerVisible(visible) {
   if (!visible) {
     if (hot) hot.classList.add('hidden');
     if (handle) handle.classList.add('hidden');
-    closeEdgeDrawer();
+    closeEdgeDrawer(true);   // 切到无抽屉的标签页时强制收起并取消固定
   } else {
     if (hot) hot.classList.remove('hidden');
     if (handle && !document.querySelector('.edge-drawer.open')) handle.classList.remove('hidden');
