@@ -150,7 +150,7 @@
           <button class="small" onclick="selectAllCh(false)">清空</button>
           <button class="primary" id="genBtn" onclick="generateAll()">生成整卷（42 题）</button>
         </div>
-        <div class="hint" style="margin-top:6px">结构：Section I Part A 29题/62分钟(禁用计算器) · Part B 13题/38分钟(可用计算器) · Section II Part A 2题/30分钟(可用计算器) · Part B 4题/60分钟(禁用计算器)</div>
+        <div class="hint" style="margin-top:6px">结构：Section I Part A 29题/62分钟(禁用计算器) · Part B 13题/38分钟(可用计算器) · Section II Part A 2题/30分钟(可用计算器) · Part B 4题/60分钟(禁用计算器)。各 Part 独立计时，时间到自动进入下一部分，不可提前切换或回跳；Section II Part B 可回看 Part A（仍禁用计算器）。</div>
       </div>
       <div class="panel" id="commitBox" style="display:none">
         <div class="panel-title">② 确认入库并发布</div>
@@ -556,7 +556,7 @@ async function onDistFileChange(){
     if(p){
       $('#distStat').dataset.paperId=p.id;
       const pc=(p.scopeJson&&p.scopeJson.partCount)||{};
-      const cfg={'1A':'Part A · 62分钟','1B':'Part B · 38分钟','2A':'Part A · 30分钟','2B':'Part B · 60分钟'};
+      const cfg={'1A':'I Part A · 62分 · 禁用计算器','1B':'I Part B · 38分 · 可用计算器','2A':'II Part A · 30分 · 可用计算器','2B':'II Part B · 60分 · 禁用计算器'};
       const secOf=x=>x.startsWith('1')?'Section I':'Section II';
       $('#distStat').innerHTML=PART_ORDER.map(k=>`<div class="stat-box">${secOf(k)} ${cfg[k]}<b>${pc[k]||0} 题</b></div>`).join('');
       updateDistButtons();
