@@ -14,7 +14,7 @@
 <script src="https://static.cloudbase.net/cloudbase-js-sdk/3.11.2/cloudbase.full.js"></script>
 <script src="admin-gate.js?v=20261215b"></script>
 <script src="qfont.js?v=20261207a"></script>
-<script src="exam-lib.js?v=20261215b"></script>
+<script src="exam-lib.js?v=20261222a"></script>
 </head>
 <body>
 <header>
@@ -39,7 +39,7 @@
   <div id="reviewHot" class="edge-hotzone"></div>
   <div id="reviewHandle" class="edge-handle">试卷 / 学生</div>
   <aside id="reviewDrawer" class="edge-drawer wide">
-    <div class="row"><b>试卷与学生</b><span class="muted small">鼠标移开自动收起</span><button class="small" style="margin-left:auto" onclick="closeEdgeDrawer()">收起</button></div>
+    <div class="row"><b>试卷与学生</b><span class="muted small">鼠标移开自动收起</span><button class="small" data-edge-pin onclick="toggleEdgePin()">固定</button><button class="small" style="margin-left:auto" onclick="closeEdgeDrawer(true)">收起</button></div>
     <div class="drawer-cols">
       <div class="panel">
         <div class="row"><b>试卷</b><button class="small" style="margin-left:auto" onclick="loadPapers()">刷新</button></div>
