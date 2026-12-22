@@ -281,7 +281,7 @@ let userToken='', attToken='', attemptId='', paper=null, questions=[], timingPla
 let answers={}, flagged=[], violations=0, violLog=[], startedAt=Date.now();
 let segs=[], segIdx=0, qIdx=0, remain=0, tick=null, breakLeft=0, breakTimer=null;
 let desmos=null, lastViolAt=0, submitted=false;
-let examActive=false, suppressViolation=false;
+let examActive=false, suppressViolation=false, suppressUntil=0;
 let qmenuOpen=false;
 let timingState=null, segEnds=[], serverBase=0, perfBase=0;
 // 用服务端时间 + 单调时钟计时，改本机系统时间也不会影响倒计时
@@ -415,6 +415,22 @@ function requestFull(){
     if(p && p.catch) p.catch(()=>{});
   }catch(e){}
 }
+// 非用户手势回到页面时，浏览器可能拒绝自动全屏；弹提示让学生点按钮恢复（点按属于用户手势）
+function ensureFullscreenOrWarn(){
+  if(submitted||!examActive||document.fullscreenElement||document.webkitFullscreenElement) return;
+  try{
+    const el=document.documentElement;
+    const p=el.requestFullscreen?el.requestFullscreen():el.webkitRequestFullscreen?el.webkitRequestFullscreen():null;
+    if(p&&p.catch) p.catch(()=>showFullPrompt());
+    else if(!p) showFullPrompt();
+  }catch(e){ showFullPrompt(); }
+}
+function showFullPrompt(){
+  if(submitted||!examActive||!$('#warnOverlay').classList.contains('hidden')) return;
+  $('#warnReason').textContent='检测到考试窗口未处于全屏。浏览器规定必须由点击操作重新进入全屏，请点击下面按钮继续答题。';
+  $('#warnCount').textContent='累计违规 '+violations+' 次';
+  $('#warnOverlay').classList.remove('hidden');
+}
 function enterSeg(i){
   if(i>=segs.length){ doSubmit(); return; }
   closeQuestionMenu();
@@ -432,7 +448,7 @@ function enterBreak(){
   const tickBreak=()=>{
     breakLeft=remainingSeconds(segIdx);
     $('#breakTimer').textContent=fmtTime(breakLeft);
-    if(breakLeft<=0){ clearInterval(breakTimer); enterSeg(segIdx+1); }
+    if(breakLeft<=0){ clearInterval(breakTimer); enterSeg(segEnds.length?currentSegIndex():segIdx+1); }
   };
   breakTimer=setInterval(tickBreak,1000);
 }
@@ -447,7 +463,7 @@ function startTick(endTs){
     remain=Number.isFinite(endTs)?Math.max(0,Math.ceil((endTs-serverNow())/1000)):remain;
     $('#timer').textContent=fmtTime(remain);
     $('#timer').classList.toggle('warn',remain<=300);
-    if(remain<=0){ clearInterval(tick); autoSave(()=>{ toast('本部分时间到'); enterSeg(segIdx+1); }); }
+    if(remain<=0){ clearInterval(tick); autoSave(()=>{ toast('本部分时间到'); enterSeg(segEnds.length?currentSegIndex():segIdx+1); }); }
   };
   tickFn();
   tick=setInterval(tickFn,1000);
@@ -554,9 +570,7 @@ function jumpToQuestion(i){
   qIdx=i; closeQuestionMenu(); renderQ();
 }
 function pick(qid,label){ answers[qid]=label; renderQ(); autoSave(); }
-function setFrq(qid){ const el=$('#frq-'+qid); if(el){ answers[qid]=el.value; flaggedFlag(qid); } }
-let saveTimer=null;
-function flaggedFlag(qid){ clearTimeout(saveTimer); saveTimer=setTimeout(autoSave,1200); }
+function setFrq(qid){ const el=$('#frq-'+qid); if(el){ answers[qid]=el.value; autoSave(); } }
 function clearPhoto(qid){ delete answers[qid]; renderQ(); autoSave(); }
 function compressPhoto(file){
   return new Promise((resolve,reject)=>{
@@ -580,8 +594,9 @@ function compressPhoto(file){
   });
 }
 function attachPhoto(qid){
-  suppressViolation=true;   // 打开文件选择器导致的失焦不计入违规
-  const restore=()=>setTimeout(()=>{ suppressViolation=false; },400);
+  // 系统文件选择器会短暂切走焦点并可能让浏览器退出全屏，窗口期内不计违规，避免误判
+  suppressViolation=true; suppressUntil=Date.now()+8000;
+  const restore=()=>{ suppressUntil=Date.now()+2000; setTimeout(()=>{ suppressViolation=false; },2000); };
   const inp=document.createElement('input'); inp.type='file'; inp.accept='image/*'; inp.capture='environment';
   inp.oncancel=restore;
   setTimeout(()=>window.addEventListener('focus',restore,{once:true}),0);
@@ -593,6 +608,7 @@ function attachPhoto(qid){
       const dataUrl=await compressPhoto(f);
       const r=await callAi('uploadAnswerPhoto',{attemptId,token:attToken,questionId:qid,imageBase64:dataUrl});
       answers[qid]=r.answer; renderQ(); autoSave(); toast('照片已上传');
+      ensureFullscreenOrWarn();
     }catch(e){ toast('上传失败：'+e.message); }
   };
   inp.click();
@@ -610,10 +626,22 @@ function prevQ(){
 }
 function nextSeg(){ autoSave(()=>enterSeg(segIdx+1)); }
 
+// 保存串行化：防止连续作答时多个 mockSave 并发乱序覆盖新答案
+let saveChain=Promise.resolve(), saveTimer=null, violSaveTimer=null;
+function queueSave(cb){
+  if(submitted||!attemptId){ if(cb)cb(); return; }
+  const payload={attemptId,token:attToken,answers:{...answers},flagged:flagged.slice(),violations,violationLog:violLog.slice()};
+  saveChain=saveChain.then(()=>callAi('mockSave',payload))
+    .catch(e=>{ console.warn('保存失败',e); })
+    .then(()=>{ if(cb)cb(); });
+}
 function autoSave(cb){
-  if(submitted||!attemptId) { if(cb)cb(); return; }
-  callAi('mockSave',{attemptId,token:attToken,answers,flagged,violations,violationLog:violLog})
-    .then(()=>{ if(cb)cb(); }).catch(e=>{ console.warn('保存失败',e); if(cb)cb(); });
+  if(submitted||!attemptId){ if(cb)cb(); return; }
+  if(cb){ clearTimeout(saveTimer); queueSave(cb); return; }  // 切段/时间到等必须执行回调
+  clearTimeout(saveTimer); saveTimer=setTimeout(()=>queueSave(),400);
+}
+function saveViolationSoon(){
+  clearTimeout(violSaveTimer); violSaveTimer=setTimeout(()=>queueSave(),500);
 }
 function confirmSubmit(){ if(confirm('确认交卷？交卷后不能再修改答案。')) doSubmit(); }
 function doSubmit(){
@@ -621,9 +649,19 @@ function doSubmit(){
   closeQuestionMenu();
   clearInterval(tick); clearInterval(breakTimer);
   const dur=Math.max(0,Math.round((serverNow()-startedAt)/1000));
-  callAi('mockSubmit',{attemptId,token:attToken,answers,violations,violationLog:violLog,durationSeconds:dur})
+  saveChain.then(()=>callAi('mockSubmit',{attemptId,token:attToken,answers,violations,violationLog:violLog,durationSeconds:dur}))
     .then(()=>showDone('你的答卷已提交，老师批改后会反馈结果。'))
-    .catch(e=>{ submitted=false; toast('提交失败：'+e.message); });
+    .catch(e=>{
+      submitted=false; toast('提交失败：'+e.message);
+      // 恢复计时，避免提交失败后倒计时停住而学生仍在答题
+      if(segEnds.length && segEnds.every(Number.isFinite)){
+        const idx=currentSegIndex();
+        if(idx>=segs.length){ doSubmit(); return; }
+        if(idx!==segIdx) enterSeg(idx);
+        else if(segs[segIdx].rest) enterBreak();
+        else startTick(segEnds[segIdx]);
+      }
+    });
 }
 function showDone(msg){ $('#loginView').classList.add('hidden'); $('#introView').classList.add('hidden'); $('#examView').classList.add('hidden'); $('#breakView').classList.add('hidden'); $('#doneView').classList.remove('hidden'); $('#doneMsg').textContent=msg; }
 
@@ -636,20 +674,20 @@ function bindViolations(){
   if(bindViolations._done) return; bindViolations._done=true;
   document.addEventListener('visibilitychange',()=>{
     if(document.hidden) onViolation('切换了标签页 / 最小化了窗口');
-    else if(examActive && !submitted) requestFull();   // 回到考试页面时恢复全屏
+    else ensureFullscreenOrWarn();   // 回到考试页面时尝试恢复全屏，失败则弹提示
   });
-  window.addEventListener('blur',()=>{ if(!suppressViolation) onViolation('窗口失去焦点（切换到了其他软件或窗口）'); });
-  document.addEventListener('fullscreenchange',()=>{ if(examActive && !document.fullscreenElement && !suppressViolation) onViolation('退出了全屏模式（例如按了 Esc）'); });
+  window.addEventListener('blur',()=>{ if(!suppressViolation && Date.now()>=suppressUntil) onViolation('窗口失去焦点（切换到了其他软件或窗口）'); });
+  document.addEventListener('fullscreenchange',()=>{ if(examActive && !document.fullscreenElement && !suppressViolation && Date.now()>=suppressUntil) onViolation('退出了全屏模式（例如按了 Esc）'); });
   // 关闭标签页 / 刷新：浏览器允许在动作发生前弹出原生确认框
   window.addEventListener('beforeunload', e=>{ if(examActive && !submitted){ e.preventDefault(); e.returnValue=''; return ''; } });
 }
 function onViolation(reason){
-  if(submitted||!examActive||suppressViolation) return;
+  if(submitted||!examActive||suppressViolation||Date.now()<suppressUntil) return;
   closeQuestionMenu();
   const now=Date.now(); if(now-lastViolAt<1500) return; lastViolAt=now;
   violations++; violLog.push({time:nowStr(),reason});
   renderViolBadge();
-  clearTimeout(saveTimer); saveTimer=setTimeout(autoSave,600);
+  saveViolationSoon();   // 独立防抖，避免被连续打字推迟入库
   // 弹警告；计时继续，不因警告弹窗暂停
   $('#warnReason').textContent='原因：'+reason+'（'+nowStr()+'）。本次操作已被计入违规。';
   $('#warnCount').textContent='累计违规 '+violations+' 次';
