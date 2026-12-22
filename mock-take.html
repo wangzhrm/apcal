@@ -117,6 +117,7 @@
 <div id="introView" class="intro hidden">
   <h2>考试说明</h2>
   <div class="item"><b>⏱ 计时</b><span class="muted" id="introTiming"></span></div>
+  <div class="item"><b>🔒 分段规则</b><span class="muted">各 Part 独立计时，时间到自动进入下一部分，<strong>不能提前切换、不能借用时间</strong>；Section I Part A 结束后不能返回。Section II Part B 期间可以回看 Part A 的题目，但<strong>不能使用计算器</strong>。</span></div>
   <div class="item"><b>🧮 计算器</b><span class="muted">Section I Part B 与 Section II Part A 提供网页版 Desmos 图形计算器；其余部分禁用。可拖动题目与计算器之间的分隔条调整宽度，双击恢复默认。请勿在禁用部分使用计算器。</span></div>
   <div class="item"><b>📷 作答</b><span class="muted">选择题点击选项；解答题可输入文字或拍照上传。答案自动保存。</span></div>
   <div class="item fs-tip"><b>⚠ 全屏与违规（重要）</b><span class="muted">点击「开始考试」后将自动进入全屏。考试期间<strong>切换标签页 / 最小化窗口 / 按 Esc 退出全屏 / 切换到其他软件</strong>都会被记录为违规，并弹出警告。请全程保持本窗口全屏。关闭或刷新页面也会被拦截提醒。</span></div>
@@ -201,6 +202,27 @@ const $ = s => document.querySelector(s);
 const $$ = s => Array.from(document.querySelectorAll(s));
 const ENV_ID = 'civil-prawn-d0gflguvzee35fad8';
 const PART_LABEL = {'1A':'Section I, Part A（禁用计算器）','1B':'Section I, Part B（可用计算器）','2A':'Section II, Part A（可用计算器）','2B':'Section II, Part B（禁用计算器）'};
+const PART_MINUTES = {'1A':62,'1B':38,'2A':30,'2B':60};
+const PART_NAMES = {'1A':'Section I, Part A','1B':'Section I, Part B','2A':'Section II, Part A','2B':'Section II, Part B'};
+function defaultPlan(mode='both'){
+  const seg=p=>({label:PART_NAMES[p],parts:[p],minutes:PART_MINUTES[p]});
+  if(mode==='section1') return [seg('1A'),seg('1B')];
+  if(mode==='section2') return [seg('2A'),seg('2B')];
+  return [seg('1A'),seg('1B'),{label:'休息',parts:[],minutes:10,rest:true},seg('2A'),seg('2B')];
+}
+// 旧版「按 Section 合并」的计划归一化成按 Part 独立计时
+function normalizePlan(plan){
+  const arr=Array.isArray(plan)?plan:[];
+  if(!arr.length) return defaultPlan();
+  const multi=arr.some(s=>!s.rest&&Array.isArray(s.parts)&&s.parts.length>1);
+  if(!multi) return arr.map(s=>({label:s.label,parts:Array.isArray(s.parts)?s.parts:[],minutes:Number(s.minutes)||0,...(s.rest?{rest:true}:{})}));
+  const out=[];
+  for(const s of arr){
+    if(s.rest){ out.push({label:s.label||'休息',parts:[],minutes:Number(s.minutes)||10,rest:true}); continue; }
+    for(const p of (s.parts||[])) if(PART_MINUTES[p]) out.push({label:PART_NAMES[p],parts:[p],minutes:PART_MINUTES[p]});
+  }
+  return out.length?out:defaultPlan();
+}
 // 只有 Section I Part B / Section II Part A 允许计算器；同时尊重题库里的 calculator 字段。
 function calcAllowed(q){
   if(!q) return false;
@@ -307,7 +329,7 @@ async function getPaper(){
   attToken=r.token; attemptId=r.attemptId; paper=r.paper; questions=r.questions||[];
   syncServerTime(r.serverNow);
   timingState=r.timingState||null;
-  timingPlan=(timingState&&timingState.plan)||r.timingPlan;
+  timingPlan=(timingState&&timingState.plan)||normalizePlan(r.timingPlan);
   segEnds=timingState&&Array.isArray(timingState.ends)?timingState.ends.map(Number):[];
   startedAt=(timingState&&Number(timingState.startedAt))||Date.now();
   answers=r.answers||{}; flagged=r.flagged||[]; violations=Number(r.violations)||0; violLog=r.violationLog||[];
@@ -323,21 +345,33 @@ function describeTiming(){
   return timingPlan.map(s=>s.rest?('休息 '+s.minutes+' 分钟'):(s.label+' '+s.minutes+' 分钟')).join(' → ');
 }
 function buildSegments(){
-  // timingPlan 段落：rest 段单独处理，其余段按 parts 分组题目
+  // timingPlan 段落：rest 段单独处理，每个 Part 独立成段，禁止段间自由切换
   segs=[];
   if(timingPlan&&timingPlan.length){
     for(const s of timingPlan){
-      if(s.rest){ segs.push({rest:true,minutes:s.minutes,label:'休息',qs:[]}); continue; }
-      const qs=questions.filter(q=>s.parts.includes(q.examPart));
-      segs.push({rest:false,minutes:s.minutes,label:s.label,qs});
+      const parts=Array.isArray(s.parts)?s.parts:[];
+      if(s.rest){ segs.push({rest:true,minutes:s.minutes,label:'休息',parts,qs:[],calc:false,startIdx:0}); continue; }
+      const qs=questions.filter(q=>parts.includes(q.examPart));
+      // 计算器权限由当前所在 Part 决定，而非题目自身属性（保证 2B 回看 2A 时仍禁用）
+      const calc=parts.length?parts.some(p=>['1B','2A'].includes(String(p).toUpperCase())):qs.some(calcAllowed);
+      segs.push({rest:false,minutes:s.minutes,label:s.label,parts,qs,calc,startIdx:0,revisit:false});
     }
   } else {
-    segs=[{rest:false,minutes:90,label:'考试',qs:questions.slice()}];
+    segs=[{rest:false,minutes:90,label:'考试',parts:[],qs:questions.slice(),calc:questions.some(calcAllowed),startIdx:0}];
   }
   // 未被分区覆盖的题放入第一段
   const assigned=new Set(segs.flatMap(s=>s.qs.map(q=>q.id)));
   const left=questions.filter(q=>!assigned.has(q.id));
   const first=segs.find(s=>!s.rest); if(first) left.forEach(q=>first.qs.push(q));
+  // AP 规则：Section II Part B 期间可回看 Part A 的题目（此时计算器保持禁用）
+  const i2A=segs.findIndex(s=>!s.rest&&(s.parts||[]).includes('2A'));
+  const i2B=segs.findIndex(s=>!s.rest&&(s.parts||[]).includes('2B'));
+  if(i2A>=0&&i2B>=0&&i2A!==i2B){
+    const revisit=segs[i2A].qs.slice();
+    segs[i2B].qs=revisit.concat(segs[i2B].qs);
+    segs[i2B].startIdx=revisit.length;
+    segs[i2B].revisit=true;
+  }
   // 不删除空段落：段落数量必须与固定时间线的 segEnds 一一对应
 }
 
@@ -385,7 +419,7 @@ function enterSeg(i){
   if(i>=segs.length){ doSubmit(); return; }
   closeQuestionMenu();
   $('#warnOverlay').classList.add('hidden');
-  segIdx=i; qIdx=0; const s=segs[i];
+  segIdx=i; const s=segs[i]; qIdx=s.startIdx||0;
   if(s.rest){ enterBreak(); return; }
   $('#breakView').classList.add('hidden'); $('#examView').classList.remove('hidden');
   remain=remainingSeconds(i); secLabel(s); updateCalcVisibility(); renderQ(); startTick(segEnds[i]);
@@ -420,7 +454,7 @@ function startTick(endTs){
 }
 function updateCalcVisibility(){
   const s=segs[segIdx];
-  const need=!s.rest && calcAllowed(s.qs[qIdx]);
+  const need=!s.rest && (s.calc===undefined?calcAllowed(s.qs[qIdx]):s.calc);
   $('#calcCol').classList.toggle('hidden',!need);
   $('#calcSplitter').classList.toggle('hidden',!need);
   // 禁用部分连按钮也不显示，避免学生误点打开计算器
@@ -437,7 +471,7 @@ function updateCalcVisibility(){
 }
 function toggleCalc(){
   const s=segs[segIdx];
-  if(!s || s.rest || !calcAllowed(s.qs[qIdx])) return;
+  if(!s || s.rest || !(s.calc===undefined?calcAllowed(s.qs[qIdx]):s.calc)) return;
   $('#calcCol').classList.toggle('hidden');
   if(desmos) setTimeout(()=>desmos.resize&&desmos.resize(),100);
 }
@@ -452,8 +486,9 @@ function renderQ(){
   const s=segs[segIdx]; if(s.rest) return;
   const q=s.qs[qIdx]; if(!q){ nextSeg(); return; }
   const a=answers[q.id], marked=isFlagged(q.id);
+  const partSeq=s.qs.slice(0,qIdx+1).filter(x=>x.examPart===q.examPart).length;
   let html=`<div class="qblock"><div class="qhead">
-    <span class="qno">第 ${qIdx+1} 题</span>
+    <span class="qno">${q.examPart?esc(q.examPart)+' · ':''}第 ${partSeq} 题</span>
     <span class="hint">${esc(PART_LABEL[q.examPart]||q.examPart)}</span>
     <button type="button" class="review-flag ${marked?'on':''}" onclick="toggleFlag('${esc(q.id)}')" title="标记后可在题目导航中看到红旗">
       <span class="flag-icon">${marked?'⚑':'⚑'}</span> ${marked?'Marked for Review':'Mark for Review'}
@@ -499,13 +534,13 @@ function updateNavBtn(){
 }
 function renderQMenu(){
   const s=segs[segIdx]; if(!s||s.rest) return;
-  $('#qmenuTitle').textContent=(s.label||'Section')+' · 题目导航';
+  $('#qmenuTitle').textContent=(s.label||'Section')+(s.revisit?' · 可回看 Part A':'')+' · 题目导航';
   $('#qmenuGrid').innerHTML=s.qs.map((q,i)=>{
     const cls=['qnum', isAnswered(q.id)?'answered':'unanswered'];
     if(i===qIdx) cls.push('current');
     if(isFlagged(q.id)) cls.push('flagged');
-    const tip=(isFlagged(q.id)?'For Review · ':'')+(isAnswered(q.id)?'已作答':'未作答');
-    return `<button type="button" class="${cls.join(' ')}" title="${tip}" onclick="jumpToQuestion(${i})">${i+1}</button>`;
+    const tip=(isFlagged(q.id)?'For Review · ':'')+(q.examPart?esc(q.examPart)+' · ':'')+(isAnswered(q.id)?'已作答':'未作答');
+    return `<button type="button" class="${cls.join(' ')}" title="${esc(tip)}" onclick="jumpToQuestion(${i})">${i+1}</button>`;
   }).join('');
 }
 function openQuestionMenu(){
@@ -562,8 +597,17 @@ function attachPhoto(qid){
   };
   inp.click();
 }
-function nextQ(){ const s=segs[segIdx]; if(qIdx<s.qs.length-1){ qIdx++; renderQ(); } else nextSeg(); }
-function prevQ(){ if(qIdx>0){ qIdx--; renderQ(); } else if(segIdx>0){ toast('已是本部分第一题'); } }
+// 各 Part 独立计时：学生不能手动提前进入下一部分，只能由倒计时自动推进
+function nextQ(){
+  const s=segs[segIdx]; if(!s||s.rest) return;
+  if(qIdx<s.qs.length-1){ qIdx++; renderQ(); }
+  else toast(segIdx===segs.length-1?'本部分时间到后将自动交卷':'本部分时间结束后将自动进入下一部分，不能提前切换');
+}
+function prevQ(){
+  const s=segs[segIdx]; if(!s||s.rest) return;
+  if(qIdx>0){ qIdx--; renderQ(); }
+  else toast('已是本部分第一题');
+}
 function nextSeg(){ autoSave(()=>enterSeg(segIdx+1)); }
 
 function autoSave(cb){
