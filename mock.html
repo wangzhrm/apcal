@@ -109,6 +109,17 @@
   .sum-matrix td.ok{background:#eef8f0;color:#1a7f37;font-weight:700}
   .sum-matrix td.bad{background:#fdf0f0;color:#c53030;font-weight:700}
   .sum-matrix td.mute{color:#94a3b8}
+  .sum-score-head{display:flex;align-items:center;gap:8px;margin-top:10px}
+  .sum-score-wrap{overflow:auto;max-height:270px;border:1px solid var(--line);border-radius:6px;background:#fff;margin-top:6px}
+  .sum-score{border-collapse:separate;border-spacing:0;font-size:11.5px;white-space:nowrap;width:100%}
+  .sum-score th,.sum-score td{border-right:1px solid #e8edf3;border-bottom:1px solid #e8edf3;padding:5px 8px;text-align:center}
+  .sum-score thead th{position:sticky;top:0;z-index:2;background:#f4f7fb;font-weight:600;cursor:pointer;user-select:none}
+  .sum-score thead th:hover{background:#e9f0f8}
+  .sum-score .sticky-name{position:sticky;left:0;z-index:1;background:#fff;text-align:left;font-weight:600;min-width:110px}
+  .sum-score thead .sticky-name{z-index:3;background:#f4f7fb}
+  .sum-score td.score-cell{font-weight:700;color:var(--blue)}
+  .sum-score td.mute{color:#94a3b8}
+  .sum-score tr:hover td{background:#f8fafc}
   @media(max-width:820px){.console-grid{grid-template-columns:1fr}.ai-console{width:94vw}.console-tabs button{padding:5px 12px}}
 </style>
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
@@ -794,7 +805,12 @@ async function openStuDetail(attemptId,studentId){
 }
 
 // ---------- 题目作答汇总（按题展示每位学生所选答案 + 答错人数） ----------
-let summaryData = null, summaryWrongOnly = false, summaryMatrix = false;
+let summaryData = null, summaryWrongOnly = false, summaryMatrix = false, summaryScoreSort = 'score', summaryScoreDir = 'desc';
+function setSummaryScoreSort(key){
+  if(summaryScoreSort===key) summaryScoreDir=summaryScoreDir==='desc'?'asc':'desc';
+  else{ summaryScoreSort=key; summaryScoreDir=(key==='name')?'asc':'desc'; }
+  if(summaryData) renderSummary(summaryData);
+}
 async function openSummary(){
   if(!curExamId){ toast('请先在「已发布的模考考试」中选择一场考试'); return; }
   showStage('detail');
@@ -817,24 +833,61 @@ function renderSummary(d){
   const frqCnt=d.questions.length-mcQs.length;
   let totalWrong=0, totalCorrect=0;
   mcQs.forEach(q=>{ const st=d.stats[q.id]||{}; totalWrong+=st.wrong||0; totalCorrect+=st.correct||0; });
-  const avg=submitted.length?Math.round(totalCorrect*1.19/submitted.length*100)/100:0;
+  const maxMc=Math.round(mcQs.length*1.19*100)/100;
+  const avg=submitted.length?Math.round(submitted.reduce((n,s)=>n+(Number(s.score)||0),0)/submitted.length*100)/100:0;
   const nav=`<div class="panel"><div class="row">
     <button class="small" onclick="backToExamOps()">← 返回学生名单</button>
     <button class="small" onclick="openSummary()">刷新汇总</button>
     <button class="small${summaryWrongOnly?' primary':''}" onclick="summaryWrongOnly=!summaryWrongOnly;renderSummary(summaryData)">${summaryWrongOnly?'显示所有题目':'只看有错题'}</button>
     <button class="small${summaryMatrix?' primary':''}" onclick="summaryMatrix=!summaryMatrix;renderSummary(summaryData)">${summaryMatrix?'隐藏答案矩阵':'答案矩阵'}</button>
     <span class="hint" style="margin-left:auto">${esc(label)}</span></div></div>`;
+  const sortedRoster=[...d.roster].sort((a,b)=>{
+    const aNo=a.status!=='submitted', bNo=b.status!=='submitted';
+    if(summaryScoreSort==='name'){
+      const r=String(a.displayName||'').localeCompare(String(b.displayName||''),'zh-CN');
+      return summaryScoreDir==='desc'?-r:r;
+    }
+    if(summaryScoreSort==='submittedAt'){
+      if(aNo!==bNo) return aNo?1:-1;
+      const r=String(a.submittedAt||'').localeCompare(String(b.submittedAt||''));
+      return summaryScoreDir==='desc'?-r:r;
+    }
+    if(aNo!==bNo) return aNo?1:-1;
+    const r=(Number(a.score)||0)-(Number(b.score)||0);
+    return (summaryScoreDir==='desc'?-r:r) || String(a.displayName||'').localeCompare(String(b.displayName||''),'zh-CN');
+  });
+  const arrow=k=>summaryScoreSort===k?(summaryScoreDir==='desc'?' ↓':' ↑'):'';
+  const scoreRows=sortedRoster.map((s,i)=>{
+    const ok=s.status==='submitted';
+    const sc=Number(s.score)||0, mx=Number(s.maxScore)||maxMc, frq=Number(s.frqScore)||0;
+    const click=s.attemptId?` onclick="openStuDetail('${esc(s.attemptId)}','${esc(s.studentId)}')"`:'';
+    return `<tr><td class="mute">${ok?i+1:'—'}</td>
+      <td class="sticky-name" style="cursor:pointer;color:var(--blue)"${click}>${esc(s.displayName)}</td>
+      <td class="${ok?'score-cell':'mute'}">${ok?fmt(sc)+' / '+fmt(mx):'未提交'}</td>
+      <td class="${frq?'score-cell':'mute'}">${frq?fmt(frq):'—'}</td>
+      <td class="${ok?'score-cell':'mute'}">${ok?fmt(Number(s.totalScore)||sc):'—'}</td>
+      <td class="mute">${s.submittedAt?esc(String(s.submittedAt).slice(5,16)):'—'}</td></tr>`;
+  }).join('');
+  const scorePanel=`<div class="sum-score-head"><b>学生得分</b><span class="hint">已提交 ${submitted.length} 人 · 点击表头排序，点姓名查看该生详情；FRQ 待人工批改，合计含已批改的 FRQ 分</span></div>
+    <div class="sum-score-wrap"><table class="sum-score"><thead><tr>
+      <th style="width:42px">#</th>
+      <th class="sticky-name" onclick="setSummaryScoreSort('name')">学生${arrow('name')}</th>
+      <th onclick="setSummaryScoreSort('score')">选择题得分${arrow('score')}</th>
+      <th>FRQ 已批改</th>
+      <th>合计得分</th>
+      <th onclick="setSummaryScoreSort('submittedAt')">提交时间${arrow('submittedAt')}</th>
+    </tr></thead><tbody>${scoreRows||'<tr><td colspan="6" class="mute">暂无学生</td></tr>'}</tbody></table></div>`;
   const head=`<div class="panel"><div class="row"><b>题目作答汇总</b><span class="hint">共 ${d.questions.length} 题 · 选择题按学生所选答案与参考答案自动统计，FRQ 需人工批改</span></div>
     <div class="stat-row">
       <div class="stat-box">已提交 / 分发人数<b>${submitted.length} / ${d.totalCount}</b></div>
       <div class="stat-box">选择题 / 解答题<b>${mcQs.length} / ${frqCnt}</b></div>
-      <div class="stat-box">选择题平均得分<b>${fmt(avg)} / ${fmt(mcQs.length*1.19)}</b></div>
+      <div class="stat-box">选择题平均得分<b>${fmt(avg)} / ${fmt(maxMc)}</b></div>
       <div class="stat-box">累计答错人次<b style="color:${totalWrong?'var(--red)':'var(--green)'}">${totalWrong}</b></div>
-    </div></div>`;
+    </div>${scorePanel}</div>`;
   let matrixHtml='';
   if(summaryMatrix){
     const ths=d.questions.map((q,i)=>`<th title="第 ${i+1} 题">${i+1}${q.type==='mc'?`<br><span style="font-size:9px;color:${(d.stats[q.id]||{}).wrong?'#c53030':'#1a7f37'}">错${(d.stats[q.id]||{}).wrong||0}</span>`:''}</th>`).join('');
-    const rows=d.roster.map(s=>{
+    const rows=sortedRoster.map(s=>{
       const tds=d.questions.map(q=>{
         if(s.status!=='submitted') return '<td class="mute">—</td>';
         if(q.type!=='mc') return '<td class="mute">FRQ</td>';
@@ -843,10 +896,11 @@ function renderSummary(d){
         const ok=got===sumLetter(q.answerMc||q.answer_mc);
         return `<td class="${ok?'ok':'bad'}">${got}</td>`;
       }).join('');
-      return `<tr><td class="sticky-name" style="cursor:pointer;color:var(--blue)" onclick="openStuDetail('${esc(s.attemptId)}','${esc(s.studentId)}')">${esc(s.displayName)}</td>${tds}</tr>`;
+      const sc=s.status==='submitted'?`<td class="ok">${fmt(Number(s.score)||0)}</td>`:'<td class="mute">—</td>';
+      return `<tr><td class="sticky-name" style="cursor:pointer;color:var(--blue)" onclick="openStuDetail('${esc(s.attemptId)}','${esc(s.studentId)}')">${esc(s.displayName)}</td>${tds}${sc}</tr>`;
     }).join('');
-    matrixHtml=`<div class="panel"><div class="row"><b>学生 × 题号答案矩阵</b><span class="hint">绿=正确 · 红=错误 · 灰=未作答/未提交；点学生名看详情</span></div>
-      <div class="sum-matrix-wrap" style="margin-top:8px"><table class="sum-matrix"><thead><tr><th class="sticky-name">学生</th>${ths}</tr></thead><tbody>${rows}</tbody></table></div></div>`;
+    matrixHtml=`<div class="panel"><div class="row"><b>学生 × 题号答案矩阵</b><span class="hint">绿=正确 · 红=错误 · 灰=未作答/未提交；末列为得分；点学生名看详情</span></div>
+      <div class="sum-matrix-wrap" style="margin-top:8px"><table class="sum-matrix"><thead><tr><th class="sticky-name">学生</th>${ths}<th>得分</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
   }
   const cards=d.questions.map((q,i)=>{
     const st=d.stats[q.id]||{};
