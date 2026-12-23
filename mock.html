@@ -87,6 +87,28 @@
   .md-qcard .opt.picked{color:#b45309;font-weight:600}
   .md-qcard .opt.right{color:#1a7f37;font-weight:600}
   .md-ans{padding:5px 8px;background:#f6f8fb;border-radius:5px;margin-top:4px}
+  /* 题目作答汇总页 */
+  .sum-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .sum-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:5px;padding:3px 8px;background:#fff;font-size:11.5px;cursor:pointer;transition:.1s}
+  .sum-chip:hover{box-shadow:0 1px 4px #0002}
+  .sum-chip .sc-name{font-weight:600;color:#334155}
+  .sum-chip .sc-ans{font-weight:700;min-width:15px;text-align:center}
+  .sum-chip.ok{border-color:#b7e1c1;background:#eef8f0}
+  .sum-chip.ok .sc-ans{color:#1a7f37}
+  .sum-chip.bad{border-color:#f3c2c2;background:#fdf0f0}
+  .sum-chip.bad .sc-ans{color:#c53030}
+  .sum-chip.mute{background:#f6f8fb;color:#94a3b8}
+  .sum-chip.mute .sc-name{color:#94a3b8}
+  .sum-chip .sc-mark{font-size:10px;opacity:.75}
+  .sum-matrix-wrap{overflow:auto;max-height:360px;border:1px solid var(--line);border-radius:6px;background:#fff}
+  .sum-matrix{border-collapse:separate;border-spacing:0;font-size:11px;white-space:nowrap}
+  .sum-matrix th,.sum-matrix td{border-right:1px solid #e8edf3;border-bottom:1px solid #e8edf3;padding:4px 6px;text-align:center}
+  .sum-matrix thead th{position:sticky;top:0;z-index:2;background:#f4f7fb;font-weight:600}
+  .sum-matrix .sticky-name{position:sticky;left:0;z-index:1;background:#fff;text-align:left;font-weight:600;min-width:96px}
+  .sum-matrix thead .sticky-name{z-index:3;background:#f4f7fb}
+  .sum-matrix td.ok{background:#eef8f0;color:#1a7f37;font-weight:700}
+  .sum-matrix td.bad{background:#fdf0f0;color:#c53030;font-weight:700}
+  .sum-matrix td.mute{color:#94a3b8}
   @media(max-width:820px){.console-grid{grid-template-columns:1fr}.ai-console{width:94vw}.console-tabs button{padding:5px 12px}}
 </style>
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
@@ -202,7 +224,7 @@
     <!-- 第四列：点击已发布考试后显示学生分发/判分 -->
     <section class="console-col" data-group="review">
       <div class="panel" id="examOpsPanel">
-        <div class="row"><b id="mdTitle">考试分发与判分</b><button class="small" style="margin-left:auto" onclick="refreshExamOps()">刷新</button></div>
+        <div class="row"><b id="mdTitle">考试分发与判分</b><button class="small" style="margin-left:auto" onclick="openSummary()">Summary</button><button class="small" onclick="refreshExamOps()">刷新</button></div>
         <div class="hint" style="margin-top:4px">点击同一标签下「已发布的模考考试」大按钮后，这里显示分发学生、提交状态与判分入口。</div>
         <div id="submissionBox" class="submission-scroll" style="margin-top:8px">
           <div class="hint">尚未选择模考考试。</div>
@@ -261,7 +283,7 @@ function loginCloud(){
   return auth.getLoginState().then(s=> s ? s : auth.signInAnonymously());
 }
 // 只读类 action 在云函数冷启动/部署窗口偶发失败时自动重试（登录失效不重试）
-const READ_ACTIONS = new Set(['outline','studentList','listMockFiles','publishedExams']);
+const READ_ACTIONS = new Set(['outline','studentList','listMockFiles','publishedExams','mockExamSummary']);
 async function callAi(action, params={}, _retry=0){
   if(!app) await loginCloud();
   const adminToken = (window.adminGate && adminGate.token && adminGate.token()) || '';
@@ -739,6 +761,7 @@ async function openStuDetail(attemptId,studentId){
     const label=(examsCache.find(x=>x.id===curExamId)||{}).examLabel||'';
     const nav=`<div class="panel"><div class="row">
       <button class="small" onclick="backToExamOps()">← 返回学生名单</button>
+      ${summaryData?'<button class="small" onclick="renderSummary(summaryData)">← 返回题目汇总</button>':''}
       ${draft.length?'<button class="small" onclick="showStage(\'preview\')">查看生成预览</button>':''}
       <span class="hint" style="margin-left:auto">${esc(label)}</span></div></div>`;
     const head=`<div class="panel"><div class="row"><b>${esc(d.student.displayName)} · 作答详情</b></div>
@@ -770,6 +793,103 @@ async function openStuDetail(attemptId,studentId){
   }catch(e){ $('#detailBox').innerHTML='<div class="panel"><span class="hint" style="color:var(--red)">'+esc(e.message)+'</span></div>'; }
 }
 
+// ---------- 题目作答汇总（按题展示每位学生所选答案 + 答错人数） ----------
+let summaryData = null, summaryWrongOnly = false, summaryMatrix = false;
+async function openSummary(){
+  if(!curExamId){ toast('请先在「已发布的模考考试」中选择一场考试'); return; }
+  showStage('detail');
+  closeEdgeDrawer('ai',true);
+  $('#detailBox').innerHTML='<div class="panel"><div class="hint">加载题目作答汇总…</div></div>';
+  try{
+    const d=await callAi('mockExamSummary',{paperId:curExamId});
+    renderSummary(d);
+  }catch(e){ $('#detailBox').innerHTML='<div class="panel"><span class="hint" style="color:var(--red)">加载失败：'+esc(e.message)+'</span></div>'; }
+}
+function sumLetter(ans){
+  const m=String(ans==null?'':ans).replace(/[^A-Ea-e]/g,'').toUpperCase();
+  return m.slice(0,1);
+}
+function renderSummary(d){
+  summaryData=d;
+  const label=(examsCache.find(x=>x.id===curExamId)||{}).examLabel||d.paper.title||'';
+  const submitted=d.roster.filter(s=>s.status==='submitted');
+  const mcQs=d.questions.filter(q=>q.type==='mc');
+  const frqCnt=d.questions.length-mcQs.length;
+  let totalWrong=0, totalCorrect=0;
+  mcQs.forEach(q=>{ const st=d.stats[q.id]||{}; totalWrong+=st.wrong||0; totalCorrect+=st.correct||0; });
+  const avg=submitted.length?Math.round(totalCorrect*1.19/submitted.length*100)/100:0;
+  const nav=`<div class="panel"><div class="row">
+    <button class="small" onclick="backToExamOps()">← 返回学生名单</button>
+    <button class="small" onclick="openSummary()">刷新汇总</button>
+    <button class="small${summaryWrongOnly?' primary':''}" onclick="summaryWrongOnly=!summaryWrongOnly;renderSummary(summaryData)">${summaryWrongOnly?'显示所有题目':'只看有错题'}</button>
+    <button class="small${summaryMatrix?' primary':''}" onclick="summaryMatrix=!summaryMatrix;renderSummary(summaryData)">${summaryMatrix?'隐藏答案矩阵':'答案矩阵'}</button>
+    <span class="hint" style="margin-left:auto">${esc(label)}</span></div></div>`;
+  const head=`<div class="panel"><div class="row"><b>题目作答汇总</b><span class="hint">共 ${d.questions.length} 题 · 选择题按学生所选答案与参考答案自动统计，FRQ 需人工批改</span></div>
+    <div class="stat-row">
+      <div class="stat-box">已提交 / 分发人数<b>${submitted.length} / ${d.totalCount}</b></div>
+      <div class="stat-box">选择题 / 解答题<b>${mcQs.length} / ${frqCnt}</b></div>
+      <div class="stat-box">选择题平均得分<b>${fmt(avg)} / ${fmt(mcQs.length*1.19)}</b></div>
+      <div class="stat-box">累计答错人次<b style="color:${totalWrong?'var(--red)':'var(--green)'}">${totalWrong}</b></div>
+    </div></div>`;
+  let matrixHtml='';
+  if(summaryMatrix){
+    const ths=d.questions.map((q,i)=>`<th title="第 ${i+1} 题">${i+1}${q.type==='mc'?`<br><span style="font-size:9px;color:${(d.stats[q.id]||{}).wrong?'#c53030':'#1a7f37'}">错${(d.stats[q.id]||{}).wrong||0}</span>`:''}</th>`).join('');
+    const rows=d.roster.map(s=>{
+      const tds=d.questions.map(q=>{
+        if(s.status!=='submitted') return '<td class="mute">—</td>';
+        if(q.type!=='mc') return '<td class="mute">FRQ</td>';
+        const got=sumLetter((s.answers||{})[q.id]);
+        if(!got) return '<td class="mute">—</td>';
+        const ok=got===sumLetter(q.answerMc||q.answer_mc);
+        return `<td class="${ok?'ok':'bad'}">${got}</td>`;
+      }).join('');
+      return `<tr><td class="sticky-name" style="cursor:pointer;color:var(--blue)" onclick="openStuDetail('${esc(s.attemptId)}','${esc(s.studentId)}')">${esc(s.displayName)}</td>${tds}</tr>`;
+    }).join('');
+    matrixHtml=`<div class="panel"><div class="row"><b>学生 × 题号答案矩阵</b><span class="hint">绿=正确 · 红=错误 · 灰=未作答/未提交；点学生名看详情</span></div>
+      <div class="sum-matrix-wrap" style="margin-top:8px"><table class="sum-matrix"><thead><tr><th class="sticky-name">学生</th>${ths}</tr></thead><tbody>${rows}</tbody></table></div></div>`;
+  }
+  const cards=d.questions.map((q,i)=>{
+    const st=d.stats[q.id]||{};
+    if(summaryWrongOnly && (q.type!=='mc' || !(st.wrong>0))) return '';
+    const letter=sumLetter(q.answerMc||q.answer_mc);
+    const rate=(q.type==='mc' && st.submitted)?Math.round((st.correct||0)/st.submitted*100):null;
+    const badge=q.type==='mc'
+      ? `<span class="badge ${st.wrong?'bad':'ok'}">错 ${st.wrong||0} / ${st.submitted||0} 人${rate!=null?' · 正确率 '+rate+'%':''}</span>`
+      : `<span class="badge frq">答题纸作答 · 待人工批改（${st.submitted||0} 人）</span>`;
+    const optsHtml=q.type==='mc'?(q.choices||[]).map(c=>{
+      const lab=String(c.label||'').toUpperCase();
+      const isRight=lab&&lab===letter;
+      return `<div class="opt${isRight?' right':''}">${esc(c.label)}. <span class="rendered" style="display:inline-block;flex:1">${esc(c.text)}</span>${isRight?' <span class="hint">← 正确答案</span>':''}</div>`;
+    }).join(''):'';
+    const chips=d.roster.map(s=>{
+      const cls=['sum-chip'];
+      let shown='', mark='';
+      if(s.status!=='submitted'){ cls.push('mute'); shown='未提交'; }
+      else if(q.type!=='mc'){ cls.push('mute'); shown='答题纸'; }
+      else{
+        const got=sumLetter((s.answers||{})[q.id]);
+        if(!got){ cls.push('mute'); shown='未答'; }
+        else{
+          const ok=got===letter;
+          cls.push(ok?'ok':'bad');
+          shown=got; mark=ok?'✓':'✗';
+        }
+      }
+      const click=s.attemptId?` onclick="openStuDetail('${esc(s.attemptId)}','${esc(s.studentId)}')"`:'';
+      return `<span class="${cls.join(' ')}"${click} title="${esc(s.displayName)} · 第 ${i+1} 题"><span class="sc-name">${esc(s.displayName)}</span><span class="sc-ans">${shown}</span>${mark?`<span class="sc-mark">${mark}</span>`:''}</span>`;
+    }).join('');
+    return `<div class="md-qcard"><div class="row">
+      <b>第 ${i+1} 题</b><span class="badge ${q.type==='mc'?'mc':'frq'}">${q.type==='mc'?'MCQ':'FRQ'}</span>
+      <span class="badge">${esc(q.examPart||'')}</span>${badge}
+      ${q.type==='mc'?`<span class="hint" style="margin-left:auto">参考答案 ${letter||'—'}</span>`:''}
+    </div>
+    <div class="rendered" style="margin-top:5px">${esc(q.stem)}</div>${optsHtml}
+    <div class="hint" style="margin-top:8px">学生作答（${d.roster.length} 人 · 点姓名查看该生详情）</div>
+    <div class="sum-chips">${chips}</div></div>`;
+  }).join('') || '<div class="panel"><div class="hint">没有符合条件的题目。</div></div>';
+  $('#detailBox').innerHTML=nav+head+matrixHtml+cards;
+  $$('#detailBox .rendered').forEach(el=>renderMath(el));
+}
 // ---------- 左侧抽屉：两个标签页（组卷 / 阅卷） ----------
 function setConsoleTab(tab){
   const d=$('#aiDrawer'); if(!d) return;
