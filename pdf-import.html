@@ -212,6 +212,10 @@
       <div class="row">
         <input type="file" id="pdfFile" accept="application/pdf" />
         <button class="primary" id="runBtn" onclick="runImport()">开始识别</button>
+        <label class="small muted" title="AI 自动出题的默认总题数，弹窗内可分别调整 MCQ / FRQ 数量">数量
+          <input type="number" id="aiCount" min="1" max="30" value="5" style="width:62px">
+        </label>
+        <button class="primary" id="aiQuestionBtn" disabled onclick="openAiModal()" title="请先选择章和节">AI出题</button>
       </div>
       <div id="log"></div>
     </div>
@@ -338,6 +342,26 @@
     </div>
   </div>
 </aside>
+
+<!-- AI 出题弹窗：粘贴 LaTeX 题目代码 / 留空按章节自动生成 -->
+<div id="aiModal" class="modal hidden" onclick="if(event.target===this) closeAiModal()">
+  <div class="modal-box" style="width:min(880px,94vw)">
+    <div class="row"><b>AI 出题</b><span id="aiMeta" class="muted small"></span><button class="ghost" style="margin-left:auto" onclick="closeAiModal()">关闭</button></div>
+    <div class="row">
+      <button class="primary" id="aiGenerateBtn" onclick="runAiImport()">出题</button>
+      <span id="aiCountBox" class="small muted">自动生成数量：MCQ
+        <input type="number" id="aiMcqCount" min="0" max="20" value="4" style="width:58px"> 题 · FRQ
+        <input type="number" id="aiFrqCount" min="0" max="20" value="1" style="width:58px"> 题
+      </span>
+      <span id="aiLatexHint" class="muted small hidden">已输入 LaTeX：将按内容自动识别 MCQ / FRQ 题型与题数</span>
+    </div>
+    <div class="muted small" style="margin-bottom:6px">粘贴从 Gemini / Claude 等 AI 复制来的 LaTeX 题目代码；留空则由 DeepSeek 按所选章、节与上方数量自动生成题目。</div>
+    <label for="aiLatexInput">LaTeX 题目代码（留空自动生成）</label>
+    <textarea id="aiLatexInput" spellcheck="false" style="min-height:250px" oninput="syncAiCountState()"
+              placeholder="1. Let $f(x)=\dfrac{x^2-9}{x-3}$. Find $\lim\limits_{x \to 3} f(x)$.&#10;A. $0$&#10;B. $3$&#10;C. $6$&#10;D. Does not exist&#10;&#10;2. Find $\lim\limits_{x \to 0} \dfrac{\sin 5x}{x}$. Show your reasoning."></textarea>
+    <div id="aiMsg" class="small" style="color:#c33;min-height:18px;margin-top:6px"></div>
+  </div>
+</div>
 
 <!-- 源码编辑弹窗：题干 + 选项（选择题）/ 答案（自由题）一起显示 -->
 <div id="codeModal" class="modal hidden" onclick="if(event.target===this) closeCodeModal()">
@@ -788,6 +812,27 @@ function onScopeChange() {
   const scope = document.querySelector('input[name=scope]:checked').value;
   $('#chapterSel').disabled = scope === 'whole';
   $('#sectionSel').disabled = scope !== 'section';
+  syncAiBtn();
+}
+
+// AI 出题只允许在明确选中章 + 节后进行
+function selectedImportScope() {
+  const scope = document.querySelector('input[name=scope]:checked')?.value || 'section';
+  if (scope !== 'section') return null;
+  const chapterId = toId($('#chapterSel').value);
+  const sectionId = toId($('#sectionSel').value);
+  if (!chapterId || !sectionId) return null;
+  const ch = outline.find(c => String(c.id) === chapterId);
+  const sec = ch && (ch.sections || []).find(s => String(s.id) === sectionId);
+  if (!ch || !sec) return null;
+  return { chapterId, sectionId, chapterTitle: `第${ch.no}章 ${ch.title_zh}`, sectionTitle: `${sec.no} ${sec.title_zh}` };
+}
+function syncAiBtn() {
+  const btn = $('#aiQuestionBtn');
+  if (!btn) return;
+  const ok = !!selectedImportScope();
+  btn.disabled = !ok;
+  btn.title = ok ? '按已选章、节进行 AI 出题' : '请先选择章和节';
 }
 
 function renderOutline() {
@@ -835,8 +880,9 @@ function showSectionQuestions() {
   loadLibrary();
 }
 
-// 章变化时刷新节下拉框（导入页）
-$('#chapterSel').addEventListener('change', e => fillSectionSelect($('#sectionSel'), e.target.value));
+// 章变化时刷新节下拉框（导入页），并同步 AI 出题按钮可用状态
+$('#chapterSel').addEventListener('change', e => { fillSectionSelect($('#sectionSel'), e.target.value); syncAiBtn(); });
+$('#sectionSel').addEventListener('change', syncAiBtn);
 
 function showTab(t) {
   $('#import').classList.toggle('hidden', t !== 'import');
@@ -1229,6 +1275,113 @@ async function runImport() {
   } finally {
     $('#runBtn').disabled = false;
     renderList('draft');
+  }
+}
+
+// ---------- AI 出题（LaTeX 识别 / 按章节自动生成） ----------
+let aiCtx = null;
+function localStamp() {
+  return new Date(Date.now() + 8 * 3600 * 1000).toISOString().replace('T', ' ').slice(0, 19);
+}
+function refreshAiMeta() {
+  if (!aiCtx) return;
+  const hasLatex = !!$('#aiLatexInput').value.trim();
+  $('#aiMeta').textContent = hasLatex
+    ? `${aiCtx.chapterTitle} / ${aiCtx.sectionTitle} · 按 LaTeX 内容识别题型与题数`
+    : `${aiCtx.chapterTitle} / ${aiCtx.sectionTitle} · 生成 MCQ ${$('#aiMcqCount').value || 0} / FRQ ${$('#aiFrqCount').value || 0}`;
+}
+function syncAiCountState() {
+  const hasLatex = !!$('#aiLatexInput').value.trim();
+  $('#aiMcqCount').disabled = hasLatex;
+  $('#aiFrqCount').disabled = hasLatex;
+  $('#aiCountBox').classList.toggle('hidden', hasLatex);
+  $('#aiLatexHint').classList.toggle('hidden', !hasLatex);
+  refreshAiMeta();
+}
+function openAiModal() {
+  const sc = selectedImportScope();
+  if (!sc) { alert('请先选择章和节'); return; }
+  aiCtx = sc;
+  // 主页「数量」作为默认总题数，拆成 MCQ / FRQ，弹窗内可分别修改
+  const total = Math.max(1, Math.min(30, Number($('#aiCount').value) || 5));
+  const mcq = Math.max(1, Math.round(total * 0.8));
+  $('#aiMcqCount').value = String(mcq);
+  $('#aiFrqCount').value = String(Math.max(0, total - mcq));
+  $('#aiLatexInput').value = '';
+  $('#aiMsg').textContent = '';
+  $('#aiGenerateBtn').disabled = false;
+  $('#aiGenerateBtn').textContent = '出题';
+  syncAiCountState();
+  $('#aiModal').classList.remove('hidden');
+  $('#aiLatexInput').focus();
+}
+function closeAiModal() { $('#aiModal').classList.add('hidden'); }
+
+async function runAiImport() {
+  if (!aiCtx) return;
+  const latex = $('#aiLatexInput').value.trim();
+  const mcqCount = Math.max(0, Math.min(20, Number($('#aiMcqCount').value) || 0));
+  const frqCount = Math.max(0, Math.min(20, Number($('#aiFrqCount').value) || 0));
+  if (!latex && mcqCount + frqCount === 0) {
+    $('#aiMsg').textContent = '请至少设置 1 道 MCQ 或 FRQ 数量';
+    return;
+  }
+  const btn = $('#aiGenerateBtn');
+  btn.disabled = true;
+  btn.textContent = latex ? '识别中…' : '生成中…';
+  $('#aiMsg').textContent = '';
+  log(latex
+    ? `AI 识别 LaTeX 题目（${aiCtx.chapterTitle} / ${aiCtx.sectionTitle}）…`
+    : `AI 自动生成 MCQ ${mcqCount} 题 / FRQ ${frqCount} 题（${aiCtx.chapterTitle} / ${aiCtx.sectionTitle}）…`);
+  try {
+    const r = await call('apEnrichQuestions', {
+      mode: latex ? 'latex' : 'generate',
+      latex,
+      mcqCount,
+      frqCount,
+      chapterId: aiCtx.chapterId,
+      sectionId: aiCtx.sectionId,
+    });
+    const fileName = String(r.fileName || '').trim() || localStamp();
+    const sourceId = r.sourceId || null;
+    const sourceName = r.sourceName || '网络';
+    const qs = r.questions || [];
+    qs.forEach((q, i) => {
+      STORE.draft.push({
+        page: 1,
+        fileName,
+        number: q.number || String(i + 1),
+        type: q.type,
+        calculator: q.calculator || 'unknown',
+        examPart: q.examPart || 'unassigned',
+        chapterId: aiCtx.chapterId,
+        sectionId: aiCtx.sectionId,
+        sourceId,
+        sourceName,
+        stem: q.stem,
+        choices: q.choices || [],
+        figures: q.figures || [],
+        answer_mc: q.answer_mc ?? null,
+        answer_text: q.answer_text ?? '',
+        answerFigures: q.answerFigures || [],
+        answer_source: q.answer_source || 'none',
+        status: 'draft',
+      });
+    });
+    closeAiModal();
+    await loadSources();
+    renderList('draft');
+    const box = $('#reviewDraft');
+    if (box) box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const nMcq = qs.filter(q => q.type === 'mc').length, nFrq = qs.filter(q => q.type === 'frq').length;
+    log(`AI ${latex ? '识别' : '生成'}完成：共 ${qs.length} 题（MCQ ${nMcq} / FRQ ${nFrq}）· 归入 ${aiCtx.chapterTitle} / ${aiCtx.sectionTitle} · 来源「${sourceName}」· 文件名「${fileName}」`);
+  } catch (e) {
+    const msg = e.message || String(e);
+    $('#aiMsg').textContent = '出题失败：' + msg;
+    log('AI 出题失败：' + msg);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '出题';
   }
 }
 
