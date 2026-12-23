@@ -7,10 +7,10 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <title>AP Calculus BC · 模考</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="assets/katex/katex.min.css">
 <link rel="stylesheet" href="exam-style.css?v=20261221b">
-<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script defer src="assets/katex/katex.min.js"></script>
+<script defer src="assets/katex/contrib/auto-render.min.js"></script>
 <script src="https://static.cloudbase.net/cloudbase-js-sdk/3.11.2/cloudbase.full.js"></script>
 <script src="https://www.desmos.com/api/v1.9/calculator.js?apiKey=dcb31709b452b1cf9dc26972add0fda6"></script>
 <style>
@@ -296,7 +296,45 @@ async function callAi(action,params={}){
   const r=await app.callFunction({name:'apAiExam',data:{action,...params}});
   const d=r&&r.result; if(!d) throw new Error('云函数无返回'); if(d.error) throw new Error(d.error); return d;
 }
-function renderMath(el){ if(window.renderMathInElement&&el) renderMathInElement(el,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],throwOnError:false}); }
+// 公式渲染：优先同源自托管 KaTeX，异常时依次尝试备用 CDN；全部失败时给出醒目提示
+let mathFallbackTried=false;
+function loadScriptOnce(src){ return new Promise((res,rej)=>{ const s=document.createElement('script'); s.src=src; s.async=true; s.onload=res; s.onerror=()=>rej(new Error('load failed: '+src)); document.head.appendChild(s); }); }
+function showMathWarning(){
+  if($('#mathWarn')) return;
+  const d=document.createElement('div');
+  d.id='mathWarn';
+  d.style.cssText='position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:99999;background:#b42318;color:#fff;padding:10px 16px;border-radius:8px;font-size:13px;box-shadow:0 4px 16px #0003;max-width:90vw;text-align:center';
+  d.textContent='数学公式渲染资源暂未加载，题目中的 $...$ 是公式代码。请刷新页面或切换网络后重试，必要时联系老师。';
+  document.body.appendChild(d);
+}
+function ensureMathLib(){
+  if(window.renderMathInElement||mathFallbackTried) return;
+  mathFallbackTried=true;
+  const sources=[
+    ['assets/katex/katex.min.js','assets/katex/contrib/auto-render.min.js'],
+    ['https://unpkg.com/katex@0.16.11/dist/katex.min.js','https://unpkg.com/katex@0.16.11/dist/contrib/auto-render.min.js'],
+    ['https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js','https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js'],
+  ];
+  (async()=>{
+    for(const [a,b] of sources){
+      try{
+        if(!window.katex) await loadScriptOnce(a);
+        if(!window.renderMathInElement) await loadScriptOnce(b);
+        if(window.renderMathInElement){
+          const w=$('#mathWarn'); if(w) w.remove();
+          $$('.rendered').forEach(renderMath);
+          return;
+        }
+      }catch(e){}
+    }
+    showMathWarning();
+  })();
+}
+function renderMath(el){
+  if(!el) return;
+  if(!window.renderMathInElement){ ensureMathLib(); return; }
+  try{ renderMathInElement(el,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],throwOnError:false}); }catch(e){}
+}
 // 题目字体缩放
 let qscale=Math.min(2,Math.max(0.8,Number(localStorage.getItem('take_qscale'))||1));
 function applyFont(){
