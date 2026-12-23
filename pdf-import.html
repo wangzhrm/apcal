@@ -212,10 +212,7 @@
       <div class="row">
         <input type="file" id="pdfFile" accept="application/pdf" />
         <button class="primary" id="runBtn" onclick="runImport()">开始识别</button>
-        <label class="small muted" title="AI 自动出题的默认总题数，弹窗内可分别调整 MCQ / FRQ 数量">数量
-          <input type="number" id="aiCount" min="1" max="30" value="5" style="width:62px">
-        </label>
-        <button class="primary" id="aiQuestionBtn" disabled onclick="openAiModal()" title="请先选择章和节">AI出题</button>
+        <button id="aiQuestionBtn" disabled onclick="openAiModal()" style="margin-left:auto" title="请先选择章和节">AI出题</button>
       </div>
       <div id="log"></div>
     </div>
@@ -1302,11 +1299,6 @@ function openAiModal() {
   const sc = selectedImportScope();
   if (!sc) { alert('请先选择章和节'); return; }
   aiCtx = sc;
-  // 主页「数量」作为默认总题数，拆成 MCQ / FRQ，弹窗内可分别修改
-  const total = Math.max(1, Math.min(30, Number($('#aiCount').value) || 5));
-  const mcq = Math.max(1, Math.round(total * 0.8));
-  $('#aiMcqCount').value = String(mcq);
-  $('#aiFrqCount').value = String(Math.max(0, total - mcq));
   $('#aiLatexInput').value = '';
   $('#aiMsg').textContent = '';
   $('#aiGenerateBtn').disabled = false;
