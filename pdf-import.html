@@ -29,6 +29,14 @@
   button.primary { background: #2563eb; color: #fff; border: none; padding: 5px 12px; border-radius: 5px; cursor: pointer; }
   button.primary:disabled { background: #9ab; cursor: default; }
   button.ghost { background: #f1f5f9; border: 1px solid #e2e7ef; padding: 4px 9px; border-radius: 5px; cursor: pointer; }
+  /* 题库筛选栏：固定控件宽度，切换章/节/来源/文件时不因文字长短改变布局 */
+  #lib .panel .row select, #lib .panel .row input[type=search] { box-sizing: border-box; flex: 0 0 auto; }
+  #libChapter { width: 210px; }
+  #libSection { width: 220px; }
+  #libSource { width: 150px; }
+  #libFile { width: 210px; }
+  #libPart { width: 155px; }
+  #libKeyword { width: 200px; min-width: 200px; }
   .card { background: #fff; border: 1px solid #e2e7ef; border-radius: 7px; padding: 9px 11px; margin-bottom: 8px; }
   .meta { font-size: 11px; color: #667085; margin-bottom: 6px; }
   .preview { background: #fafbff; border: 1px dashed #ccd; border-radius: 5px; padding: 6px 8px; min-height: 22px; margin: 5px 0 7px; }
@@ -686,7 +694,7 @@ async function init() {
   const qs = new URLSearchParams(location.search);
   const copyPaperId = qs.get('copyPaper');
   const focusId = qs.get('focus');
-  if (qs.get('tab') === 'lib' && !copyPaperId) showTab('lib');
+  if ((qs.get('tab') === 'lib' || qs.get('tab') === 'bank') && !copyPaperId) showTab('lib');
   setStatus('登录中…');
   await loadData(true);
   if (copyPaperId) { await enterCopyMode(copyPaperId); return; }
