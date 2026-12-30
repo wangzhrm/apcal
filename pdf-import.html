@@ -385,7 +385,7 @@
 <div id="cropModal" class="modal hidden" onclick="if(event.target===this) closeCropper()">
   <div class="modal-box" style="width:min(820px,94vw)">
     <div class="row"><b>裁剪图片</b><button class="ghost" style="margin-left:auto" onclick="closeCropper()">关闭</button></div>
-    <div class="muted small" style="margin:6px 0">下方显示的是<b>整张原图</b>，蓝色框标出当前截取范围。可拖动框内移动，拖四边/四角手柄向外扩大或向内缩小；坐标框显示的是相对原图的范围。</div>
+    <div class="muted small" style="margin:6px 0">下方显示的是<b>整张原图</b>，蓝色框标出当前截取范围。可拖动框内移动，拖四边/四角手柄向外扩大或向内缩小；坐标框显示的是相对原图的范围。<br>若原框在别的页面、怎么移都对不上，可点<b>「删除框」</b>直接去掉该框并用整张原图，或点<b>「重新框选」</b>清空后在图上重新拖出一个新框。</div>
     <div class="row" style="margin:6px 0;flex-wrap:wrap">
       <label style="flex:1;min-width:260px">原图 URL <input id="cropSourceUrl" type="text" placeholder="整张原图的公开链接" style="width:100%"></label>
       <button class="small" type="button" onclick="reloadCropSource()">加载原图</button>
@@ -405,10 +405,11 @@
       <label>高 <input id="cropH" type="number" min="1" onchange="readCropInputs()"></label>
       <button class="small" type="button" onclick="resetCrop()">全选</button>
       <button class="small" type="button" onclick="clearCropSelection()">重新框选</button>
+      <button class="small" type="button" style="color:#c53030;border-color:#f3b4b4" title="删除当前蓝色框，不再按坐标裁剪，保存后直接使用整张原图" onclick="deleteCropBox()">删除框</button>
     </div>
     <div id="cropMsg" class="small" style="color:#c33;margin-top:6px"></div>
     <div class="row" style="margin-top:10px">
-      <button class="primary" type="button" onclick="applyCrop()">保存裁剪到 CloudBase</button>
+      <button class="primary" id="cropSaveBtn" type="button" onclick="applyCrop()">保存裁剪到 CloudBase</button>
       <button class="ghost" type="button" onclick="closeCropper()">取消</button>
     </div>
   </div>
@@ -1589,11 +1590,26 @@ function addImageUrlRow(containerId, url = '', keepNoUrl = false, orig = '', tar
     : '';
   const sourceUrl = (fig && fig.sourceUrl) || '';
   const bbox = (fig && Array.isArray(fig.bbox) && fig.bbox.length === 4) ? JSON.stringify(fig.bbox) : '';
-  row.innerHTML = `<input class="image-url" type="text" placeholder="https://…" value="${esc(url)}" data-original="${esc(url)}" data-keep="${keepNoUrl ? '1' : '0'}" data-source-url="${esc(sourceUrl)}" data-bbox="${esc(bbox)}">` +
+  const delBoxBtn = bbox
+    ? `<button class="ghost small" type="button" style="color:#c53030" title="删除该图的裁剪框，不再按坐标裁剪" onclick="removeBoxFromRow(this.parentElement)">删除框</button>`
+    : '';
+  row.innerHTML = `<input class="image-url" type="text" placeholder="https://…" value="${esc(url)}" data-original="${esc(url)}" data-keep="${keepNoUrl ? '1' : '0'}" data-source-url="${esc(sourceUrl)}" data-bbox="${esc(bbox)}" data-box-removed="">` +
     targetSel +
     `<button class="ghost small" type="button" onclick="openCropper(this.parentElement)">裁剪</button>` +
+    delBoxBtn +
     `<button class="ghost small" type="button" onclick="this.parentElement.remove()">删除</button>`;
   box.appendChild(row);
+}
+// 直接删除某个图片行的裁剪框（保留图片本身，不再按 bbox 裁剪）
+function removeBoxFromRow(row) {
+  const inp = row && row.querySelector('input.image-url');
+  if (!inp) return;
+  inp.dataset.bbox = '';
+  inp.dataset.sourceUrl = '';
+  inp.dataset.boxRemoved = '1';
+  const btn = row.querySelector('button[title="删除该图的裁剪框，不再按坐标裁剪"]');
+  if (btn) btn.remove();
+  log('已删除该图的裁剪框');
 }
 function fillImageRows(containerId, figures, opts = {}) {
   const box = document.getElementById(containerId);
@@ -1631,7 +1647,14 @@ function collectImageRows(containerId, oldFigures, withTargets = false) {
     const unchanged = inp.dataset.original && url === inp.dataset.original;
     const sourceUrl = inp.dataset.sourceUrl || '';
     const bbox = parseDatasetBbox(inp.dataset.bbox);
-    return { orig, target, fig: { ...base, url, fileID: unchanged ? (base.fileID || '') : '', sourceUrl, bbox: bbox || base.bbox } };
+    const fig = { ...base, url, fileID: unchanged ? (base.fileID || '') : '', sourceUrl };
+    if (inp.dataset.boxRemoved === '1') {
+      fig.bbox = null;
+      fig.sourceUrl = '';
+    } else {
+      fig.bbox = bbox || base.bbox;
+    }
+    return { orig, target, fig };
   }).filter(Boolean);
 }
 function figureIndexMap(rows) {
@@ -1724,8 +1747,9 @@ function openCropper(row) {
   const sourceUrl = (inp.dataset.sourceUrl || '').trim();
   // 旧数据没有原图 URL 时，bbox 是相对整页的，不能套在当前小图上
   const bbox = sourceUrl ? parseDatasetBbox(inp.dataset.bbox) : null;
-  cropCtx = { row, url, sourceUrl, bbox, sel: null, drag: null };
+  cropCtx = { row, url, sourceUrl, bbox, sel: null, drag: null, deletedBox: false };
   $('#cropMsg').textContent = '';
+  $('#cropSaveBtn').textContent = '保存裁剪到 CloudBase';
   $('#cropSourceUrl').value = sourceUrl || url;
   // 必须先显示弹窗再加载图片，否则隐藏元素 clientWidth=0 会导致裁剪框坐标除零
   $('#cropModal').classList.remove('hidden');
@@ -1761,6 +1785,8 @@ function reloadCropSource() {
   if (!cropCtx) return;
   const v = $('#cropSourceUrl').value.trim() || cropCtx.url;
   cropCtx.sourceUrl = v;
+  cropCtx.deletedBox = false;
+  $('#cropSaveBtn').textContent = '保存裁剪到 CloudBase';
   $('#cropMsg').textContent = '';
   loadCropImage(v, null);
 }
@@ -1778,8 +1804,23 @@ function resetCrop() {
 function clearCropSelection() {
   if (!cropCtx) return;
   cropCtx.sel = null;
+  cropCtx.bbox = null;
+  cropCtx.deletedBox = false;
+  $('#cropSaveBtn').textContent = '保存裁剪到 CloudBase';
   $('#cropSel').style.display = 'none';
   ['cropX', 'cropY', 'cropW', 'cropH'].forEach(id => { $('#' + id).value = ''; });
+  $('#cropMsg').textContent = '已清空框，请在原图上拖动框出新的截取范围。';
+}
+// 删除已有框选框：不再按坐标裁剪，保存后直接使用上方整张原图
+function deleteCropBox() {
+  if (!cropCtx) return;
+  cropCtx.sel = null;
+  cropCtx.bbox = null;
+  cropCtx.deletedBox = true;
+  $('#cropSel').style.display = 'none';
+  ['cropX', 'cropY', 'cropW', 'cropH'].forEach(id => { $('#' + id).value = ''; });
+  $('#cropSaveBtn').textContent = '保存（不使用裁剪框）';
+  $('#cropMsg').textContent = '框已删除：保存后该图将直接使用整张原图，不再按坐标裁剪。';
 }
 function syncCropUi() {
   const c = cropCtx;
@@ -1805,6 +1846,8 @@ function readCropInputs() {
   let w = cropClamp(Number($('#cropW').value) || 1, 1, natW - x);
   let h = cropClamp(Number($('#cropH').value) || 1, 1, natH - y);
   cropCtx.sel = { x, y, w, h };
+  cropCtx.deletedBox = false;
+  $('#cropSaveBtn').textContent = '保存裁剪到 CloudBase';
   syncCropUi();
 }
 function cropPoint(e) {
@@ -1822,6 +1865,8 @@ function bindCropDrag() {
   stage._cropBound = true;
   stage.addEventListener('mousedown', e => {
     if (!cropCtx || !cropCtx.natW) return;
+    cropCtx.deletedBox = false;
+    $('#cropSaveBtn').textContent = '保存裁剪到 CloudBase';
     const p = cropPoint(e);
     if (!cropCtx.sel) {
       // 清空选区后，任意拖动都创建新选区
@@ -1872,7 +1917,25 @@ function bindCropDrag() {
   document.addEventListener('mouseup', () => { if (cropCtx) cropCtx.drag = null; });
 }
 async function applyCrop() {
-  if (!cropCtx || !cropCtx.sel || !cropCtx.natW) return;
+  if (!cropCtx) return;
+  if (cropCtx.deletedBox) {
+    const inp = cropCtx.row.querySelector('input.image-url');
+    const fullUrl = ($('#cropSourceUrl').value || '').trim() || cropCtx.sourceUrl || cropCtx.url;
+    if (inp) {
+      inp.value = fullUrl;
+      inp.dataset.original = '';
+      inp.dataset.keep = '0';
+      inp.dataset.bbox = '';
+      inp.dataset.sourceUrl = '';
+      inp.dataset.boxRemoved = '1';
+      const btn = cropCtx.row.querySelector('button[title="删除该图的裁剪框，不再按坐标裁剪"]');
+      if (btn) btn.remove();
+    }
+    log('已删除裁剪框，改用整张原图');
+    closeCropper();
+    return;
+  }
+  if (!cropCtx.sel || !cropCtx.natW) return;
   const s = cropCtx.sel;
   const bbox = [
     Math.round(s.x / cropCtx.natW * 1000), Math.round(s.y / cropCtx.natH * 1000),
@@ -1888,6 +1951,17 @@ async function applyCrop() {
     inp.dataset.keep = '0';
     if (cropCtx.sourceUrl) inp.dataset.sourceUrl = cropCtx.sourceUrl;
     inp.dataset.bbox = JSON.stringify(bbox);
+    inp.dataset.boxRemoved = '';
+    if (!cropCtx.row.querySelector('button[title="删除该图的裁剪框，不再按坐标裁剪"]')) {
+      const del = document.createElement('button');
+      del.className = 'ghost small';
+      del.type = 'button';
+      del.style.color = '#c53030';
+      del.title = '删除该图的裁剪框，不再按坐标裁剪';
+      del.textContent = '删除框';
+      del.onclick = () => removeBoxFromRow(del.parentElement);
+      inp.parentElement.insertBefore(del, inp.parentElement.lastElementChild);
+    }
     log(`图片已裁剪：${r.width}×${r.height}`);
     closeCropper();
   } catch (e) {
