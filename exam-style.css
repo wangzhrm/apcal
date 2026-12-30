@@ -151,6 +151,17 @@ tr:hover td { background: #fafcff; }
 .rv-frq-answer { margin: 8px 0; padding: 8px 10px; background: var(--green-soft); border-left: 3px solid var(--green); border-radius: 5px; }
 .rv-answer-view { margin-top: 4px; line-height: 1.35; font-size: 12px; white-space: normal; }
 .rv-answer-ta { width: 100%; box-sizing: border-box; font-family: inherit; font-size: 13px; line-height: 1.5; padding: 8px; border: 1px solid var(--line); border-radius: 5px; resize: vertical; }
+.rv-grade-detail { margin: 8px 0; padding: 8px 10px; background: #f8fafc; border: 1px solid #dde5ef; border-left: 3px solid var(--blue); border-radius: 5px; }
+.rv-grade-detail .rv-gd-title { font-size: 12px; font-weight: 600; margin-bottom: 6px; }
+.rv-grade-detail .rv-gd-row { display: flex; gap: 8px; align-items: flex-start; padding: 4px 0; border-top: 1px dashed #e2e8f0; font-size: 12px; line-height: 1.45; }
+.rv-grade-detail .rv-gd-row:first-of-type { border-top: 0; }
+.rv-grade-detail .rv-gd-score { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 42px; }
+.rv-grade-detail .rv-gd-row.ok .rv-gd-score { color: var(--green); }
+.rv-grade-detail .rv-gd-row.bad { background: #fff5f5; margin: 2px -4px; padding: 4px; border-radius: 4px; }
+.rv-grade-detail .rv-gd-row.bad .rv-gd-score { color: var(--red); }
+.rv-grade-detail .rv-gd-reason { color: #334155; }
+.rv-grade-detail .rv-gd-deduct { color: var(--red); font-weight: 600; }
+.rv-grade-detail .rv-gd-summary { margin-top: 6px; padding-top: 5px; border-top: 1px solid #e2e8f0; font-size: 12px; color: #475569; }
 .frq-tabs { display: flex; gap: 6px; margin-bottom: 7px; }
 .frq-tabs button { background: #f1f5f9; border: 1px solid #cdd5e0; border-radius: 5px; padding: 3px 10px; cursor: pointer; color: #445; }
 .frq-tabs button.on { background: #2563eb; border-color: #2563eb; color: #fff; }

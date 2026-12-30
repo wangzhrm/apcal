@@ -402,6 +402,25 @@ function fmtNum(n) {
   const v = Number(n) || 0;
   return Number.isInteger(v) ? String(v) : (Math.round(v * 100) / 100).toString();
 }
+function gradeDetailHtml(s) {
+  const gd = s && s.gradeDetail;
+  if (gd && Array.isArray(gd.breakdown) && gd.breakdown.length) {
+    const got = Number(s.points) || 0, mx = Number(s.maxPoints) || 0;
+    const lost = Math.max(0, Math.round((mx - got) * 100) / 100);
+    const rows = gd.breakdown.map(it => {
+      const e = Number(it.earned) || 0, m = Number(it.max) || 0;
+      const d = Math.round((m - e) * 100) / 100;
+      const reason = String(it.reason || '').trim();
+      const body = d > 0.001
+        ? `<span class="rv-gd-deduct">扣 ${fmtNum(d)} 分：</span>${esc(reason || '该评分点未达到要求')}`
+        : esc(reason || '满足该评分点要求');
+      return `<div class="rv-gd-row ${d > 0.001 ? 'bad' : 'ok'}"><span class="rv-gd-score">${fmtNum(e)}/${fmtNum(m)}</span><span><b>${esc(it.label || '评分点')}</b> · <span class="rv-gd-reason">${body}</span></span></div>`;
+    }).join('');
+    const summary = gd.summary ? `<div class="rv-gd-summary"><b>总评：</b>${esc(gd.summary)}</div>` : '';
+    return `<div class="rv-grade-detail"><div class="rv-gd-title">评分明细与扣分原因 <span class="muted small">（得 ${fmtNum(got)} / ${fmtNum(mx)} 分${lost > 0.001 ? '，共扣 ' + fmtNum(lost) + ' 分' : '，无扣分'}）</span></div>${rows}${summary}</div>`;
+  }
+  return s && s.feedback ? `<div class="small muted" style="margin-top:6px">点评：${esc(s.feedback)}</div>` : '';
+}
 function renderDetail() {
   if (!detail) return;
   const d = detail;
@@ -481,7 +500,7 @@ function renderDetail() {
         <button class="small" onclick="saveScore('${esc(s.id)}')">保存分数</button>
         ${q.type === 'frq' ? `<button class="small" onclick="regradeFrq('${esc(s.id)}')">AI 重新批改</button>` : ''}
       </div>
-      ${s.feedback ? `<div class="small muted" style="margin-top:6px">点评：${esc(s.feedback)}</div>` : ''}
+      ${gradeDetailHtml(s)}
     </div>`;
   }).join('');
   $('#detailBox').innerHTML = head + cards;
@@ -728,7 +747,7 @@ function wrongCardHtml(q) {
     <div class="small"><b>正确答案：</b><span class="rendered" style="display:inline-block;padding:4px 8px;background:var(--green-soft)">${
       q.type === 'mc' ? displayText(correctLetter || '—') : (refHtml || '见参考答案')
     }</span></div>
-    ${q.feedback ? `<div class="small muted" style="margin-top:6px">点评：${esc(q.feedback)}</div>` : ''}
+    ${gradeDetailHtml(q)}
   </div>`;
 }
 
