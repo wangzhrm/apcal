@@ -138,6 +138,10 @@
   .crop-sel .ch[data-dir="s"]  { left: calc(50% - 5px); bottom: -6px; cursor: ns-resize; }
   .crop-sel .ch[data-dir="sw"] { left: -6px; bottom: -6px; cursor: nesw-resize; }
   .crop-sel .ch[data-dir="w"]  { left: -6px; top: calc(50% - 5px); cursor: ew-resize; }
+  .crop-sel .crop-x { position:absolute; right:-11px; top:-11px; width:22px; height:22px; border-radius:50%;
+    background:#dc2626; color:#fff; border:2px solid #fff; font-size:15px; font-weight:700; line-height:18px;
+    text-align:center; padding:0; cursor:pointer; z-index:3; box-shadow:0 1px 4px #0004; }
+  .crop-sel .crop-x:hover { background:#b91c1c; }
   .crop-fields label { display: inline-flex; gap: 4px; align-items: center; margin: 0 10px 0 0; font-weight: 500; }
   .crop-fields input { width: 82px; }
   /* ===== 从试卷定位到题库 ===== */
@@ -385,7 +389,7 @@
 <div id="cropModal" class="modal hidden" onclick="if(event.target===this) closeCropper()">
   <div class="modal-box" style="width:min(820px,94vw)">
     <div class="row"><b>裁剪图片</b><button class="ghost" style="margin-left:auto" onclick="closeCropper()">关闭</button></div>
-    <div class="muted small" style="margin:6px 0">下方显示的是<b>整张原图</b>，蓝色框标出当前截取范围。可拖动框内移动，拖四边/四角手柄向外扩大或向内缩小；坐标框显示的是相对原图的范围。<br>若原框在别的页面、怎么移都对不上，可点<b>「删除框」</b>直接去掉该框并用整张原图，或点<b>「重新框选」</b>清空后在图上重新拖出一个新框。</div>
+    <div class="muted small" style="margin:6px 0">下方显示的是<b>整张原图</b>，蓝色框标出当前截取范围。可拖动框内移动，拖四边/四角手柄向外扩大或向内缩小；坐标框显示的是相对原图的范围。<br>若原框在别的页面、怎么移都对不上，可点<b>框右上角红色 ×</b>直接删除该框并用整张原图，或点<b>「重新框选」</b>清空后在图上重新拖出一个新框。</div>
     <div class="row" style="margin:6px 0;flex-wrap:wrap">
       <label style="flex:1;min-width:260px">原图 URL <input id="cropSourceUrl" type="text" placeholder="整张原图的公开链接" style="width:100%"></label>
       <button class="small" type="button" onclick="reloadCropSource()">加载原图</button>
@@ -396,6 +400,7 @@
         <i class="ch" data-dir="nw"></i><i class="ch" data-dir="n"></i><i class="ch" data-dir="ne"></i>
         <i class="ch" data-dir="w"></i><i class="ch" data-dir="e"></i>
         <i class="ch" data-dir="sw"></i><i class="ch" data-dir="s"></i><i class="ch" data-dir="se"></i>
+        <button class="crop-x" type="button" title="删除这个框选框" onmousedown="event.stopPropagation();event.preventDefault()" onclick="deleteCropBox()">×</button>
       </div>
     </div>
     <div class="row crop-fields" style="margin-top:8px;flex-wrap:wrap">
@@ -405,7 +410,6 @@
       <label>高 <input id="cropH" type="number" min="1" onchange="readCropInputs()"></label>
       <button class="small" type="button" onclick="resetCrop()">全选</button>
       <button class="small" type="button" onclick="clearCropSelection()">重新框选</button>
-      <button class="small" type="button" style="color:#c53030;border-color:#f3b4b4" title="删除当前蓝色框，不再按坐标裁剪，保存后直接使用整张原图" onclick="deleteCropBox()">删除框</button>
     </div>
     <div id="cropMsg" class="small" style="color:#c33;margin-top:6px"></div>
     <div class="row" style="margin-top:10px">
